@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { X, Tag, DollarSign, List, Calendar, Star, Percent, AlertCircle, ShieldAlert, TrendingDown, TrendingUp, Layers, Clock, Calculator, Image as ImageIcon, Loader2, Repeat } from "lucide-react";
+import { X, Tag, DollarSign, List, Calendar, Star, Percent, AlertCircle, ShieldAlert, TrendingDown, TrendingUp, Layers, Clock, Calculator, Image as ImageIcon, Loader2, Repeat, Link2 } from "lucide-react";
 import { Transaction } from "../types";
 import { useModalBackHandler } from "../hooks/useBackNavigation";
 import { calculateEndDateFromInstallments, getRemainingInstallments } from "../utils/installmentUtils";
+import { normalizeSafeHttpUrl } from "../utils/urlUtils";
 import ImagePickerModal from "./ImagePickerModal";
 
 interface AddTransactionModalProps {
@@ -50,6 +51,7 @@ export default function AddTransactionModal({
   const [installmentCountStr, setInstallmentCountStr] = useState<string>("6");
   const [note, setNote] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [productUrl, setProductUrl] = useState("");
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [isOrangeHighlight, setIsOrangeHighlight] = useState(false);
   const [isDiscount, setIsDiscount] = useState(false);
@@ -105,6 +107,7 @@ export default function AddTransactionModal({
       setIsCreatingCategory(false);
       setNote("");
       setImageUrl("");
+      setProductUrl("");
       setIsImageModalOpen(false);
       setIsOrangeHighlight(false);
       setIsDiscount(section === "left" && Boolean(initialIsDiscount));
@@ -171,6 +174,17 @@ export default function AddTransactionModal({
         }
       }
 
+      let normalizedProductUrl: string | undefined = undefined;
+      if (section === "right" && productUrl.trim()) {
+        const safe = normalizeSafeHttpUrl(productUrl);
+        if (!safe) {
+          setSubmitError("Informe um link válido (ex: https://loja.com.br/produto).");
+          setIsSubmitting(false);
+          return;
+        }
+        normalizedProductUrl = safe;
+      }
+
       const finalCount = Math.max(1, parseInt(installmentCountStr, 10) || 1);
       const finalEndDate = isEffectiveInstallment
         ? calculateEndDateFromInstallments(startMonth, finalCount)
@@ -186,6 +200,7 @@ export default function AddTransactionModal({
         tableSection: effectiveSection,
         category: finalCategory,
         imageUrl: imageUrl.trim() || undefined,
+        productUrl: normalizedProductUrl,
         isOrangeHighlight: section === "left" && !isEffectiveInstallment ? isOrangeHighlight : false,
         isDiscount: section === "left" && !isEffectiveInstallment ? isDiscount : false,
         isRecurring: section === "left" && !isEffectiveInstallment && !isDiscount ? isRecurring : false,
@@ -585,6 +600,26 @@ export default function AddTransactionModal({
                         <span>+ Adicionar Foto do Item (Web ou Upload)</span>
                       </button>
                     )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                      Link do Item (Opcional)
+                    </label>
+                    <div className="relative">
+                      <Link2 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-400" />
+                      <input
+                        type="text"
+                        inputMode="url"
+                        placeholder="https://loja.com.br/produto"
+                        value={productUrl}
+                        onChange={(e) => {
+                          setProductUrl(e.target.value);
+                          if (submitError) setSubmitError(null);
+                        }}
+                        className="w-full bg-slate-950 border border-slate-800 px-4 py-3 pl-11 rounded-xl text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-colors font-medium"
+                      />
+                    </div>
                   </div>
 
                   <div className="space-y-1.5">

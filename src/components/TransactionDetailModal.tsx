@@ -20,10 +20,13 @@ import {
   Sparkles,
   Image as ImageIcon,
   Repeat,
+  Link2,
+  ExternalLink,
 } from "lucide-react";
 import { Transaction } from "../types";
 import { useModalBackHandler } from "../hooks/useBackNavigation";
 import ImagePickerModal from "./ImagePickerModal";
+import { normalizeSafeHttpUrl, formatUrlDisplayHost } from "../utils/urlUtils";
 import {
   getInstallmentMeta,
   getRemainingInstallments,
@@ -58,6 +61,7 @@ export default function TransactionDetailModal({
   const [editDate, setEditDate] = useState("");
   const [editNote, setEditNote] = useState("");
   const [editImageUrl, setEditImageUrl] = useState("");
+  const [editProductUrl, setEditProductUrl] = useState("");
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [editIsHighlight, setEditIsHighlight] = useState(false);
   const [editIsDiscount, setEditIsDiscount] = useState(false);
@@ -75,6 +79,7 @@ export default function TransactionDetailModal({
       setEditDate(transaction.date || "");
       setEditNote(stripMetaFromNote(transaction.note));
       setEditImageUrl(transaction.imageUrl || "");
+      setEditProductUrl(transaction.productUrl || "");
       setIsImageModalOpen(false);
       setEditIsHighlight(!!transaction.isOrangeHighlight);
       setEditIsDiscount(!!transaction.isDiscount);
@@ -102,6 +107,7 @@ export default function TransactionDetailModal({
   const currentNumber = isInst ? getInstallmentCurrentNumber(transaction, selectedMonth) : 0;
   const isActiveThisMonth = isInst ? isInstallmentActiveInMonth(transaction, selectedMonth) : false;
   const cleanUserNote = stripMetaFromNote(transaction.note);
+  const safeProductUrl = normalizeSafeHttpUrl(transaction.productUrl);
 
   const getSectionLabel = (sec: string) => {
     if (sec === "left" || sec === "despesas" || sec === "esquerda") {
@@ -132,6 +138,16 @@ export default function TransactionDetailModal({
       finalNote = finalNote ? `${finalNote} ${metaTag}` : metaTag;
     }
 
+    let finalProductUrl = "";
+    if (editProductUrl.trim()) {
+      const normalized = normalizeSafeHttpUrl(editProductUrl);
+      if (!normalized) {
+        setError("Informe um link válido (ex: https://loja.com.br/produto).");
+        return;
+      }
+      finalProductUrl = normalized;
+    }
+
     const finalRecurring = isLeftExpenseSection && !editIsDiscount ? editIsRecurring : false;
 
     onUpdateTransaction(transaction.id, {
@@ -141,6 +157,7 @@ export default function TransactionDetailModal({
       date: editDate,
       note: finalNote,
       imageUrl: editImageUrl ? editImageUrl.trim() : "",
+      productUrl: finalProductUrl,
       isOrangeHighlight: editIsHighlight,
       isDiscount: editIsDiscount,
       isRecurring: finalRecurring,
@@ -367,6 +384,28 @@ export default function TransactionDetailModal({
                   )}
                 </div>
 
+                {(isRightPlanningSection || Boolean(transaction.productUrl)) && (
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                      Link do Item (Opcional)
+                    </label>
+                    <div className="relative">
+                      <Link2 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-400" />
+                      <input
+                        type="text"
+                        inputMode="url"
+                        value={editProductUrl}
+                        onChange={(e) => {
+                          setEditProductUrl(e.target.value);
+                          if (error) setError(null);
+                        }}
+                        className="w-full bg-slate-950 border border-slate-800 px-4 py-2.5 pl-10 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
+                        placeholder="https://loja.com.br/produto"
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
                     Observações / Notas
@@ -467,6 +506,34 @@ export default function TransactionDetailModal({
                     </span>
                   </div>
                 </div>
+
+                {/* LINK DO ITEM SALVO (ACESSÍVEL AO ABRIR O ITEM) */}
+                {safeProductUrl && (
+                  <a
+                    href={safeProductUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/15 border border-cyan-500/30 hover:border-cyan-400/50 transition-colors group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 flex items-center justify-center shrink-0">
+                        <Link2 className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                          Link do Item
+                        </p>
+                        <p className="text-xs font-semibold text-white truncate">
+                          {formatUrlDisplayHost(safeProductUrl)} · {safeProductUrl}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 text-[11px] font-black shrink-0 group-hover:bg-cyan-400 transition-colors">
+                      <span>Abrir</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </span>
+                  </a>
+                )}
 
                 {/* GRADE DE INFORMAÇÕES ADICIONAIS */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

@@ -122,7 +122,7 @@ export function getInstallmentMeta(t: Transaction): InstallmentMeta {
 }
 
 /**
- * Remove tags internas ([meta:...], [recorrente], [img:...]) do campo note para exibição limpa ao usuário.
+ * Remove tags internas ([meta:...], [recorrente], [img:...], [link:...]) do campo note para exibição limpa ao usuário.
  */
 export function stripMetaFromNote(note?: string): string {
   if (!note) return "";
@@ -130,6 +130,7 @@ export function stripMetaFromNote(note?: string): string {
     .replace(/\[meta:start=[^,]+,total=[0-9]+\]/gi, "")
     .replace(/\[recorrente\]/gi, "")
     .replace(/\[img:[^\]]+\]/gi, "")
+    .replace(/\[link:[^\]]+\]/gi, "")
     .trim();
 }
 

@@ -110,6 +110,15 @@ export function mapFromSupabase(row: any): Transaction {
     }
   }
 
+  let parsedProductUrl: string | undefined = row.product_url ?? row.productUrl ?? row.link ?? undefined;
+  if (cleanedNote && /\[link:[^\]]+\]/i.test(cleanedNote)) {
+    const linkMatch = cleanedNote.match(/\[link:([^\]]+)\]/i);
+    if (linkMatch) {
+      if (!parsedProductUrl) parsedProductUrl = linkMatch[1];
+      cleanedNote = cleanedNote.replace(/\[link:[^\]]+\]\s*/gi, "").trim();
+    }
+  }
+
   let parsedIsRecurring = !!(row.is_recurring ?? row.recorrente);
   if (cleanedNote && /\[recorrente\]/i.test(cleanedNote)) {
     parsedIsRecurring = true;
@@ -130,6 +139,7 @@ export function mapFromSupabase(row: any): Transaction {
     startDate: parsedStartDate,
     totalInstallments: parsedTotalInstallments,
     imageUrl: parsedImageUrl,
+    productUrl: parsedProductUrl,
     isRecurring: parsedIsRecurring,
   };
 }
@@ -141,6 +151,7 @@ export function mapToSupabase(t: Omit<Transaction, "id"> & { id?: string }, user
   // Remove stale tags first so they don't duplicate
   noteToSave = noteToSave
     .replace(/\[img:[^\]]+\]\s*/gi, "")
+    .replace(/\[link:[^\]]+\]\s*/gi, "")
     .replace(/\[recorrente\]\s*/gi, "")
     .trim();
 
@@ -148,6 +159,13 @@ export function mapToSupabase(t: Omit<Transaction, "id"> & { id?: string }, user
   if (t.imageUrl && String(t.imageUrl).trim()) {
     const imgTag = `[img:${String(t.imageUrl).trim()}]`;
     noteToSave = noteToSave ? `${imgTag} ${noteToSave}` : imgTag;
+  }
+
+  // Se tiver productUrl (link opcional), codifica no campo note de forma segura
+  if (t.productUrl && String(t.productUrl).trim()) {
+    const cleanLink = String(t.productUrl).trim().replace(/\[/g, "%5B").replace(/\]/g, "%5D");
+    const linkTag = `[link:${cleanLink}]`;
+    noteToSave = noteToSave ? `${linkTag} ${noteToSave}` : linkTag;
   }
 
   const validSection: "left" | "right" | "bottom_left" =
@@ -681,14 +699,15 @@ export async function updateSupabaseTransaction(userId: string, id: string, upda
   if (updates.isOrangeHighlight !== undefined) rowUpdates.is_orange_highlight = !!updates.isOrangeHighlight;
   if (updates.isDiscount !== undefined) rowUpdates.is_discount = !!updates.isDiscount;
 
-  if (updates.note !== undefined || updates.imageUrl !== undefined || updates.isRecurring !== undefined) {
+  if (updates.note !== undefined || updates.imageUrl !== undefined || updates.productUrl !== undefined || updates.isRecurring !== undefined) {
     let baseNote = updates.note !== undefined ? String(updates.note || "") : "";
     let existingImgTag = "";
+    let existingLinkTag = "";
     let existingMetaTag = "";
     let existingRecurring = false;
 
     // Fetch existing note if any tag-backed field wasn't explicitly provided so we don't wipe tags
-    if (updates.note === undefined || updates.imageUrl === undefined || updates.isRecurring === undefined) {
+    if (updates.note === undefined || updates.imageUrl === undefined || updates.productUrl === undefined || updates.isRecurring === undefined) {
       try {
         const { data: existingRow } = await supabase
           .from("transactions")
@@ -702,6 +721,8 @@ export async function updateSupabaseTransaction(userId: string, id: string, upda
         }
         const imgMatch = oldNote.match(/\[img:[^\]]+\]/i);
         if (imgMatch) existingImgTag = imgMatch[0];
+        const linkMatch = oldNote.match(/\[link:[^\]]+\]/i);
+        if (linkMatch) existingLinkTag = linkMatch[0];
         const metaMatch = oldNote.match(/\[meta:[^\]]+\]/i);
         if (metaMatch) existingMetaTag = metaMatch[0];
         existingRecurring = /\[recorrente\]/i.test(oldNote);
@@ -710,9 +731,10 @@ export async function updateSupabaseTransaction(userId: string, id: string, upda
       }
     }
 
-    // Clean old [img:...] and [recorrente] tags from baseNote
+    // Clean old [img:...], [link:...], and [recorrente] tags from baseNote
     let cleaned = baseNote
       .replace(/\[img:[^\]]+\]\s*/gi, "")
+      .replace(/\[link:[^\]]+\]\s*/gi, "")
       .replace(/\[recorrente\]\s*/gi, "")
       .trim();
 
@@ -730,6 +752,15 @@ export async function updateSupabaseTransaction(userId: string, id: string, upda
 
     if (shouldBeRecurring) {
       cleaned = cleaned ? `[recorrente] ${cleaned}` : "[recorrente]";
+    }
+
+    if (updates.productUrl !== undefined) {
+      const newLink = String(updates.productUrl || "").trim().replace(/\[/g, "%5B").replace(/\]/g, "%5D");
+      if (newLink) {
+        cleaned = cleaned ? `[link:${newLink}] ${cleaned}` : `[link:${newLink}]`;
+      }
+    } else if (existingLinkTag) {
+      cleaned = cleaned ? `${existingLinkTag} ${cleaned}` : existingLinkTag;
     }
 
     if (updates.imageUrl !== undefined) {
