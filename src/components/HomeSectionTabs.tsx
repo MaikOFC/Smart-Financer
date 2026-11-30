@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Transaction } from "../types";
 import TransactionDetailModal from "./TransactionDetailModal";
+import ProductLinksQuickAction from "./ProductLinksQuickAction";
 import AnimatedNumber from "./AnimatedNumber";
 import { formatMonthLabel } from "../utils/incomeUtils";
 import { getTransactionProductUrls } from "../utils/urlUtils";
@@ -460,29 +461,37 @@ export default function HomeSectionTabs({
                           )}
                         </div>
 
-                        <div className="hidden sm:flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedTransactionForDetail(t);
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
-                            title="Editar item"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDeleteTransaction(t.id);
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg hover:bg-slate-800 cursor-pointer"
-                            title="Excluir item"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                        <div className="flex items-center gap-1.5">
+                          {activeTab === "planning" && (
+                            <ProductLinksQuickAction
+                              urls={getTransactionProductUrls(t)}
+                              itemTitle={t.description}
+                            />
+                          )}
+                          <div className="hidden sm:flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedTransactionForDetail(t);
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+                              title="Editar item"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteTransaction(t.id);
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg hover:bg-slate-800 cursor-pointer"
+                              title="Excluir item"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>

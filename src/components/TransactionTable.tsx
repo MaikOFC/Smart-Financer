@@ -17,7 +17,9 @@ import {
   Repeat,
 } from "lucide-react";
 import TransactionDetailModal from "./TransactionDetailModal";
+import ProductLinksQuickAction from "./ProductLinksQuickAction";
 import AnimatedNumber from "./AnimatedNumber";
+import { getTransactionProductUrls } from "../utils/urlUtils";
 import {
   getMonthlyInstallmentsTotal,
   isInstallmentActiveInMonth,
@@ -884,6 +886,10 @@ export default function TransactionTable({
                               </>
                             ) : (
                               <>
+                                <ProductLinksQuickAction
+                                  urls={getTransactionProductUrls(t)}
+                                  itemTitle={t.description}
+                                />
                                 <button
                                   onClick={() => startEditing(t)}
                                   className="p-1 text-slate-500 hover:text-white hover:bg-slate-800 rounded-lg transition-all cursor-pointer"
