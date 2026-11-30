@@ -22,7 +22,7 @@ import { Transaction } from "../types";
 import TransactionDetailModal from "./TransactionDetailModal";
 import AnimatedNumber from "./AnimatedNumber";
 import { formatMonthLabel } from "../utils/incomeUtils";
-import { normalizeSafeHttpUrl } from "../utils/urlUtils";
+import { getTransactionProductUrls } from "../utils/urlUtils";
 import {
   getMonthlyInstallmentsTotal,
   getActiveInstallmentsForMonth,
@@ -392,12 +392,17 @@ export default function HomeSectionTabs({
                           <span className="text-[10px] bg-slate-800 text-slate-300 border border-slate-700 px-2 py-0.5 rounded-full font-medium">
                             {t.category || "Outros"}
                           </span>
-                          {activeTab === "planning" && normalizeSafeHttpUrl(t.productUrl) && (
-                            <span className="inline-flex items-center gap-1 text-[10px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-2 py-0.5 rounded-full font-semibold">
-                              <Link2 className="w-2.5 h-2.5" />
-                              Link salvo
-                            </span>
-                          )}
+                          {activeTab === "planning" &&
+                            (() => {
+                              const linkCount = getTransactionProductUrls(t).length;
+                              if (linkCount === 0) return null;
+                              return (
+                                <span className="inline-flex items-center gap-1 text-[10px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-2 py-0.5 rounded-full font-semibold">
+                                  <Link2 className="w-2.5 h-2.5" />
+                                  {linkCount === 1 ? "Link salvo" : `${linkCount} links salvos`}
+                                </span>
+                              );
+                            })()}
                           {activeTab === "installments" && (
                             <span className="text-[10px] text-slate-400 font-mono">
                               {remainingCount > 0 ? (

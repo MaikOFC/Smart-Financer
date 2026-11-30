@@ -2,6 +2,7 @@ import { supabase } from "./supabase";
 import { IncomeConfig, Transaction } from "../types";
 import { INITIAL_TRANSACTIONS, INITIAL_BUDGETS } from "../initialData";
 import { sanitizeIncomeConfig } from "../utils/incomeUtils";
+import { getTransactionProductUrls, normalizeSafeHttpUrl } from "../utils/urlUtils";
 
 // Helper to check if Supabase is properly configured in the environment
 export function isSupabaseConfigured(): boolean {
@@ -110,14 +111,27 @@ export function mapFromSupabase(row: any): Transaction {
     }
   }
 
-  let parsedProductUrl: string | undefined = row.product_url ?? row.productUrl ?? row.link ?? undefined;
-  if (cleanedNote && /\[link:[^\]]+\]/i.test(cleanedNote)) {
-    const linkMatch = cleanedNote.match(/\[link:([^\]]+)\]/i);
-    if (linkMatch) {
-      if (!parsedProductUrl) parsedProductUrl = linkMatch[1];
-      cleanedNote = cleanedNote.replace(/\[link:[^\]]+\]\s*/gi, "").trim();
-    }
+  const rawProductUrls: string[] = [];
+  if (Array.isArray(row.product_urls)) {
+    rawProductUrls.push(...row.product_urls);
+  } else if (Array.isArray(row.productUrls)) {
+    rawProductUrls.push(...row.productUrls);
   }
+  const singleRowLink = row.product_url ?? row.productUrl ?? row.link;
+  if (typeof singleRowLink === "string" && singleRowLink.trim()) {
+    rawProductUrls.push(singleRowLink);
+  }
+  if (cleanedNote && /\[link:[^\]]+\]/i.test(cleanedNote)) {
+    const linkMatches = Array.from(cleanedNote.matchAll(/\[link:([^\]]+)\]/gi));
+    for (const match of linkMatches) {
+      if (match[1]) {
+        rawProductUrls.push(match[1]);
+      }
+    }
+    cleanedNote = cleanedNote.replace(/\[link:[^\]]+\]\s*/gi, "").trim();
+  }
+
+  const parsedProductUrls = getTransactionProductUrls({ productUrls: rawProductUrls });
 
   let parsedIsRecurring = !!(row.is_recurring ?? row.recorrente);
   if (cleanedNote && /\[recorrente\]/i.test(cleanedNote)) {
@@ -139,7 +153,8 @@ export function mapFromSupabase(row: any): Transaction {
     startDate: parsedStartDate,
     totalInstallments: parsedTotalInstallments,
     imageUrl: parsedImageUrl,
-    productUrl: parsedProductUrl,
+    productUrl: parsedProductUrls[0] || undefined,
+    productUrls: parsedProductUrls.length > 0 ? parsedProductUrls : undefined,
     isRecurring: parsedIsRecurring,
   };
 }
@@ -161,11 +176,14 @@ export function mapToSupabase(t: Omit<Transaction, "id"> & { id?: string }, user
     noteToSave = noteToSave ? `${imgTag} ${noteToSave}` : imgTag;
   }
 
-  // Se tiver productUrl (link opcional), codifica no campo note de forma segura
-  if (t.productUrl && String(t.productUrl).trim()) {
-    const cleanLink = String(t.productUrl).trim().replace(/\[/g, "%5B").replace(/\]/g, "%5D");
-    const linkTag = `[link:${cleanLink}]`;
-    noteToSave = noteToSave ? `${linkTag} ${noteToSave}` : linkTag;
+  // Se tiver productUrls / productUrl (links opcionais), codifica no campo note de forma segura
+  const linksToSave = getTransactionProductUrls({
+    productUrl: t.productUrl,
+    productUrls: t.productUrls,
+  });
+  if (linksToSave.length > 0) {
+    const linkTags = linksToSave.map((u) => `[link:${u}]`).join(" ");
+    noteToSave = noteToSave ? `${linkTags} ${noteToSave}` : linkTags;
   }
 
   const validSection: "left" | "right" | "bottom_left" =
@@ -699,15 +717,28 @@ export async function updateSupabaseTransaction(userId: string, id: string, upda
   if (updates.isOrangeHighlight !== undefined) rowUpdates.is_orange_highlight = !!updates.isOrangeHighlight;
   if (updates.isDiscount !== undefined) rowUpdates.is_discount = !!updates.isDiscount;
 
-  if (updates.note !== undefined || updates.imageUrl !== undefined || updates.productUrl !== undefined || updates.isRecurring !== undefined) {
+  if (
+    updates.note !== undefined ||
+    updates.imageUrl !== undefined ||
+    updates.productUrl !== undefined ||
+    updates.productUrls !== undefined ||
+    updates.isRecurring !== undefined
+  ) {
     let baseNote = updates.note !== undefined ? String(updates.note || "") : "";
     let existingImgTag = "";
-    let existingLinkTag = "";
+    let existingLinkTags: string[] = [];
     let existingMetaTag = "";
     let existingRecurring = false;
 
+    const hasLinksUpdate = updates.productUrls !== undefined || updates.productUrl !== undefined;
+
     // Fetch existing note if any tag-backed field wasn't explicitly provided so we don't wipe tags
-    if (updates.note === undefined || updates.imageUrl === undefined || updates.productUrl === undefined || updates.isRecurring === undefined) {
+    if (
+      updates.note === undefined ||
+      updates.imageUrl === undefined ||
+      !hasLinksUpdate ||
+      updates.isRecurring === undefined
+    ) {
       try {
         const { data: existingRow } = await supabase
           .from("transactions")
@@ -721,8 +752,7 @@ export async function updateSupabaseTransaction(userId: string, id: string, upda
         }
         const imgMatch = oldNote.match(/\[img:[^\]]+\]/i);
         if (imgMatch) existingImgTag = imgMatch[0];
-        const linkMatch = oldNote.match(/\[link:[^\]]+\]/i);
-        if (linkMatch) existingLinkTag = linkMatch[0];
+        existingLinkTags = oldNote.match(/\[link:[^\]]+\]/gi) || [];
         const metaMatch = oldNote.match(/\[meta:[^\]]+\]/i);
         if (metaMatch) existingMetaTag = metaMatch[0];
         existingRecurring = /\[recorrente\]/i.test(oldNote);
@@ -754,13 +784,24 @@ export async function updateSupabaseTransaction(userId: string, id: string, upda
       cleaned = cleaned ? `[recorrente] ${cleaned}` : "[recorrente]";
     }
 
-    if (updates.productUrl !== undefined) {
-      const newLink = String(updates.productUrl || "").trim().replace(/\[/g, "%5B").replace(/\]/g, "%5D");
-      if (newLink) {
-        cleaned = cleaned ? `[link:${newLink}] ${cleaned}` : `[link:${newLink}]`;
+    if (hasLinksUpdate) {
+      const linksList =
+        updates.productUrls !== undefined
+          ? getTransactionProductUrls({
+              productUrls: updates.productUrls,
+              productUrl: updates.productUrl,
+            })
+          : (() => {
+              const single = normalizeSafeHttpUrl(updates.productUrl);
+              return single ? [single] : [];
+            })();
+      if (linksList.length > 0) {
+        const linkTags = linksList.map((u) => `[link:${u}]`).join(" ");
+        cleaned = cleaned ? `${linkTags} ${cleaned}` : linkTags;
       }
-    } else if (existingLinkTag) {
-      cleaned = cleaned ? `${existingLinkTag} ${cleaned}` : existingLinkTag;
+    } else if (existingLinkTags.length > 0) {
+      const joinedLinks = existingLinkTags.join(" ");
+      cleaned = cleaned ? `${joinedLinks} ${cleaned}` : joinedLinks;
     }
 
     if (updates.imageUrl !== undefined) {

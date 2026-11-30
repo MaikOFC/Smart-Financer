@@ -33,3 +33,35 @@ export function formatUrlDisplayHost(urlStr: string): string {
     return urlStr;
   }
 }
+
+/**
+ * Merges `productUrls` and legacy `productUrl` into a deduplicated, safe HTTP/HTTPS list.
+ */
+export function getTransactionProductUrls(
+  item?: { productUrl?: string | null; productUrls?: string[] | null } | null
+): string[] {
+  if (!item) return [];
+  const rawCandidates: string[] = [];
+
+  if (Array.isArray(item.productUrls)) {
+    for (const u of item.productUrls) {
+      if (typeof u === "string" && u.trim()) {
+        rawCandidates.push(u);
+      }
+    }
+  }
+  if (typeof item.productUrl === "string" && item.productUrl.trim()) {
+    rawCandidates.push(item.productUrl);
+  }
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of rawCandidates) {
+    const safe = normalizeSafeHttpUrl(raw);
+    if (safe && !seen.has(safe)) {
+      seen.add(safe);
+      result.push(safe);
+    }
+  }
+  return result;
+}

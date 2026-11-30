@@ -13,6 +13,7 @@ export interface Transaction {
   totalInstallments?: number;
   imageUrl?: string;
   productUrl?: string;
+  productUrls?: string[];
   isRecurring?: boolean;
 }
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { X, Tag, DollarSign, List, Calendar, Star, Percent, AlertCircle, ShieldAlert, TrendingDown, TrendingUp, Layers, Clock, Calculator, Image as ImageIcon, Loader2, Repeat, Link2 } from "lucide-react";
+import { X, Tag, DollarSign, List, Calendar, Star, Percent, AlertCircle, ShieldAlert, TrendingDown, TrendingUp, Layers, Clock, Calculator, Image as ImageIcon, Loader2, Repeat, Link2, Plus } from "lucide-react";
 import { Transaction } from "../types";
 import { useModalBackHandler } from "../hooks/useBackNavigation";
 import { calculateEndDateFromInstallments, getRemainingInstallments } from "../utils/installmentUtils";
@@ -51,7 +51,7 @@ export default function AddTransactionModal({
   const [installmentCountStr, setInstallmentCountStr] = useState<string>("6");
   const [note, setNote] = useState("");
   const [imageUrl, setImageUrl] = useState("");
-  const [productUrl, setProductUrl] = useState("");
+  const [productUrls, setProductUrls] = useState<string[]>([""]);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [isOrangeHighlight, setIsOrangeHighlight] = useState(false);
   const [isDiscount, setIsDiscount] = useState(false);
@@ -107,7 +107,7 @@ export default function AddTransactionModal({
       setIsCreatingCategory(false);
       setNote("");
       setImageUrl("");
-      setProductUrl("");
+      setProductUrls([""]);
       setIsImageModalOpen(false);
       setIsOrangeHighlight(false);
       setIsDiscount(section === "left" && Boolean(initialIsDiscount));
@@ -174,15 +174,27 @@ export default function AddTransactionModal({
         }
       }
 
-      let normalizedProductUrl: string | undefined = undefined;
-      if (section === "right" && productUrl.trim()) {
-        const safe = normalizeSafeHttpUrl(productUrl);
-        if (!safe) {
-          setSubmitError("Informe um link válido (ex: https://loja.com.br/produto).");
-          setIsSubmitting(false);
-          return;
+      const normalizedProductUrls: string[] = [];
+      if (section === "right") {
+        const seen = new Set<string>();
+        for (let i = 0; i < productUrls.length; i++) {
+          const raw = productUrls[i].trim();
+          if (!raw) continue;
+          const safe = normalizeSafeHttpUrl(raw);
+          if (!safe) {
+            setSubmitError(
+              productUrls.length > 1
+                ? `Informe um link válido no Link ${i + 1} (ex: https://loja.com.br/produto).`
+                : "Informe um link válido (ex: https://loja.com.br/produto)."
+            );
+            setIsSubmitting(false);
+            return;
+          }
+          if (!seen.has(safe)) {
+            seen.add(safe);
+            normalizedProductUrls.push(safe);
+          }
         }
-        normalizedProductUrl = safe;
       }
 
       const finalCount = Math.max(1, parseInt(installmentCountStr, 10) || 1);
@@ -200,7 +212,8 @@ export default function AddTransactionModal({
         tableSection: effectiveSection,
         category: finalCategory,
         imageUrl: imageUrl.trim() || undefined,
-        productUrl: normalizedProductUrl,
+        productUrl: normalizedProductUrls[0] || undefined,
+        productUrls: normalizedProductUrls.length > 0 ? normalizedProductUrls : undefined,
         isOrangeHighlight: section === "left" && !isEffectiveInstallment ? isOrangeHighlight : false,
         isDiscount: section === "left" && !isEffectiveInstallment ? isDiscount : false,
         isRecurring: section === "left" && !isEffectiveInstallment && !isDiscount ? isRecurring : false,
@@ -602,24 +615,70 @@ export default function AddTransactionModal({
                     )}
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                      Link do Item (Opcional)
-                    </label>
-                    <div className="relative">
-                      <Link2 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-400" />
-                      <input
-                        type="text"
-                        inputMode="url"
-                        placeholder="https://loja.com.br/produto"
-                        value={productUrl}
-                        onChange={(e) => {
-                          setProductUrl(e.target.value);
-                          if (submitError) setSubmitError(null);
-                        }}
-                        className="w-full bg-slate-950 border border-slate-800 px-4 py-3 pl-11 rounded-xl text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-colors font-medium"
-                      />
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                        Links do Produto (Opcional)
+                      </label>
+                      {productUrls.filter((u) => u.trim()).length > 1 && (
+                        <span className="text-[10px] font-bold text-cyan-400">
+                          {productUrls.filter((u) => u.trim()).length} links
+                        </span>
+                      )}
                     </div>
+
+                    <div className="space-y-2">
+                      {productUrls.map((urlVal, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <div className="relative flex-1">
+                            <Link2 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-400" />
+                            <input
+                              type="text"
+                              inputMode="url"
+                              placeholder={
+                                productUrls.length > 1
+                                  ? `Link ${idx + 1} (https://loja.com.br/produto)`
+                                  : "https://loja.com.br/produto"
+                              }
+                              value={urlVal}
+                              onChange={(e) => {
+                                const next = [...productUrls];
+                                next[idx] = e.target.value;
+                                setProductUrls(next);
+                                if (submitError) setSubmitError(null);
+                              }}
+                              className="w-full bg-slate-950 border border-slate-800 px-4 py-3 pl-11 rounded-xl text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-colors font-medium"
+                            />
+                          </div>
+                          {(productUrls.length > 1 || urlVal.trim().length > 0) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (productUrls.length === 1) {
+                                  setProductUrls([""]);
+                                } else {
+                                  setProductUrls(productUrls.filter((_, i) => i !== idx));
+                                }
+                                if (submitError) setSubmitError(null);
+                              }}
+                              className="p-2.5 text-slate-400 hover:text-rose-400 bg-slate-950 hover:bg-rose-500/10 border border-slate-800 hover:border-rose-500/30 rounded-xl transition-colors cursor-pointer shrink-0"
+                              title={productUrls.length === 1 ? "Limpar link" : "Remover link"}
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setProductUrls((prev) => [...prev, ""])}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/15 border border-cyan-500/25 text-cyan-300 text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Adicionar outro link</span>
+                    </button>
                   </div>
 
                   <div className="space-y-1.5">

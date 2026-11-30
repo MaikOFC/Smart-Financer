@@ -22,11 +22,12 @@ import {
   Repeat,
   Link2,
   ExternalLink,
+  Plus,
 } from "lucide-react";
 import { Transaction } from "../types";
 import { useModalBackHandler } from "../hooks/useBackNavigation";
 import ImagePickerModal from "./ImagePickerModal";
-import { normalizeSafeHttpUrl, formatUrlDisplayHost } from "../utils/urlUtils";
+import { normalizeSafeHttpUrl, formatUrlDisplayHost, getTransactionProductUrls } from "../utils/urlUtils";
 import {
   getInstallmentMeta,
   getRemainingInstallments,
@@ -61,7 +62,7 @@ export default function TransactionDetailModal({
   const [editDate, setEditDate] = useState("");
   const [editNote, setEditNote] = useState("");
   const [editImageUrl, setEditImageUrl] = useState("");
-  const [editProductUrl, setEditProductUrl] = useState("");
+  const [editProductUrls, setEditProductUrls] = useState<string[]>([""]);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [editIsHighlight, setEditIsHighlight] = useState(false);
   const [editIsDiscount, setEditIsDiscount] = useState(false);
@@ -79,7 +80,8 @@ export default function TransactionDetailModal({
       setEditDate(transaction.date || "");
       setEditNote(stripMetaFromNote(transaction.note));
       setEditImageUrl(transaction.imageUrl || "");
-      setEditProductUrl(transaction.productUrl || "");
+      const existingUrls = getTransactionProductUrls(transaction);
+      setEditProductUrls(existingUrls.length > 0 ? existingUrls : [""]);
       setIsImageModalOpen(false);
       setEditIsHighlight(!!transaction.isOrangeHighlight);
       setEditIsDiscount(!!transaction.isDiscount);
@@ -107,7 +109,7 @@ export default function TransactionDetailModal({
   const currentNumber = isInst ? getInstallmentCurrentNumber(transaction, selectedMonth) : 0;
   const isActiveThisMonth = isInst ? isInstallmentActiveInMonth(transaction, selectedMonth) : false;
   const cleanUserNote = stripMetaFromNote(transaction.note);
-  const safeProductUrl = normalizeSafeHttpUrl(transaction.productUrl);
+  const safeProductUrls = getTransactionProductUrls(transaction);
 
   const getSectionLabel = (sec: string) => {
     if (sec === "left" || sec === "despesas" || sec === "esquerda") {
@@ -138,14 +140,24 @@ export default function TransactionDetailModal({
       finalNote = finalNote ? `${finalNote} ${metaTag}` : metaTag;
     }
 
-    let finalProductUrl = "";
-    if (editProductUrl.trim()) {
-      const normalized = normalizeSafeHttpUrl(editProductUrl);
+    const finalProductUrls: string[] = [];
+    const seenUrls = new Set<string>();
+    for (let i = 0; i < editProductUrls.length; i++) {
+      const raw = editProductUrls[i].trim();
+      if (!raw) continue;
+      const normalized = normalizeSafeHttpUrl(raw);
       if (!normalized) {
-        setError("Informe um link válido (ex: https://loja.com.br/produto).");
+        setError(
+          editProductUrls.length > 1
+            ? `Informe um link válido no Link ${i + 1} (ex: https://loja.com.br/produto).`
+            : "Informe um link válido (ex: https://loja.com.br/produto)."
+        );
         return;
       }
-      finalProductUrl = normalized;
+      if (!seenUrls.has(normalized)) {
+        seenUrls.add(normalized);
+        finalProductUrls.push(normalized);
+      }
     }
 
     const finalRecurring = isLeftExpenseSection && !editIsDiscount ? editIsRecurring : false;
@@ -157,7 +169,8 @@ export default function TransactionDetailModal({
       date: editDate,
       note: finalNote,
       imageUrl: editImageUrl ? editImageUrl.trim() : "",
-      productUrl: finalProductUrl,
+      productUrl: finalProductUrls[0] || "",
+      productUrls: finalProductUrls,
       isOrangeHighlight: editIsHighlight,
       isDiscount: editIsDiscount,
       isRecurring: finalRecurring,
@@ -384,25 +397,69 @@ export default function TransactionDetailModal({
                   )}
                 </div>
 
-                {(isRightPlanningSection || Boolean(transaction.productUrl)) && (
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                      Link do Item (Opcional)
-                    </label>
-                    <div className="relative">
-                      <Link2 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-400" />
-                      <input
-                        type="text"
-                        inputMode="url"
-                        value={editProductUrl}
-                        onChange={(e) => {
-                          setEditProductUrl(e.target.value);
-                          if (error) setError(null);
-                        }}
-                        className="w-full bg-slate-950 border border-slate-800 px-4 py-2.5 pl-10 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
-                        placeholder="https://loja.com.br/produto"
-                      />
+                {(isRightPlanningSection || safeProductUrls.length > 0) && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                        Links do Produto (Opcional)
+                      </label>
+                      {editProductUrls.filter((u) => u.trim()).length > 1 && (
+                        <span className="text-[10px] font-bold text-cyan-400">
+                          {editProductUrls.filter((u) => u.trim()).length} links
+                        </span>
+                      )}
                     </div>
+                    <div className="space-y-2">
+                      {editProductUrls.map((urlVal, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <div className="relative flex-1">
+                            <Link2 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-400" />
+                            <input
+                              type="text"
+                              inputMode="url"
+                              value={urlVal}
+                              onChange={(e) => {
+                                const next = [...editProductUrls];
+                                next[idx] = e.target.value;
+                                setEditProductUrls(next);
+                                if (error) setError(null);
+                              }}
+                              className="w-full bg-slate-950 border border-slate-800 px-4 py-2.5 pl-10 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
+                              placeholder={
+                                editProductUrls.length > 1
+                                  ? `Link ${idx + 1} (https://loja.com.br/produto)`
+                                  : "https://loja.com.br/produto"
+                              }
+                            />
+                          </div>
+                          {(editProductUrls.length > 1 || urlVal.trim().length > 0) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editProductUrls.length === 1) {
+                                  setEditProductUrls([""]);
+                                } else {
+                                  setEditProductUrls(editProductUrls.filter((_, i) => i !== idx));
+                                }
+                                if (error) setError(null);
+                              }}
+                              className="p-2.5 text-slate-400 hover:text-rose-400 bg-slate-950 hover:bg-rose-500/10 border border-slate-800 hover:border-rose-500/30 rounded-xl transition-colors cursor-pointer shrink-0"
+                              title={editProductUrls.length === 1 ? "Limpar link" : "Remover link"}
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditProductUrls((prev) => [...prev, ""])}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/15 border border-cyan-500/25 text-cyan-300 text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Adicionar outro link</span>
+                    </button>
                   </div>
                 )}
 
@@ -507,32 +564,37 @@ export default function TransactionDetailModal({
                   </div>
                 </div>
 
-                {/* LINK DO ITEM SALVO (ACESSÍVEL AO ABRIR O ITEM) */}
-                {safeProductUrl && (
-                  <a
-                    href={safeProductUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/15 border border-cyan-500/30 hover:border-cyan-400/50 transition-colors group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 flex items-center justify-center shrink-0">
-                        <Link2 className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                          Link do Item
-                        </p>
-                        <p className="text-xs font-semibold text-white truncate">
-                          {formatUrlDisplayHost(safeProductUrl)} · {safeProductUrl}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 text-[11px] font-black shrink-0 group-hover:bg-cyan-400 transition-colors">
-                      <span>Abrir</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </span>
-                  </a>
+                {/* LINKS DO PRODUTO SALVOS (ACESSÍVEIS AO ABRIR O ITEM) */}
+                {safeProductUrls.length > 0 && (
+                  <div className="space-y-2">
+                    {safeProductUrls.map((url, idx) => (
+                      <a
+                        key={`${url}-${idx}`}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/15 border border-cyan-500/30 hover:border-cyan-400/50 transition-colors group"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 flex items-center justify-center shrink-0">
+                            <Link2 className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                              {safeProductUrls.length === 1 ? "Link do Item" : `Link ${idx + 1} · ${formatUrlDisplayHost(url)}`}
+                            </p>
+                            <p className="text-xs font-semibold text-white truncate">
+                              {safeProductUrls.length === 1 ? `${formatUrlDisplayHost(url)} · ${url}` : url}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 text-[11px] font-black shrink-0 group-hover:bg-cyan-400 transition-colors">
+                          <span>Abrir</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </span>
+                      </a>
+                    ))}
+                  </div>
                 )}
 
                 {/* GRADE DE INFORMAÇÕES ADICIONAIS */}
