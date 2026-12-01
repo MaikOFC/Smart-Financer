@@ -18,13 +18,15 @@ import {
   ArrowLeft,
   Layers,
   Link2,
+  ListChecks,
 } from "lucide-react";
-import { Transaction } from "../types";
+import { ChecklistConfig, Transaction } from "../types";
 import TransactionDetailModal from "./TransactionDetailModal";
 import ProductLinksQuickAction from "./ProductLinksQuickAction";
 import AnimatedNumber from "./AnimatedNumber";
 import { formatMonthLabel } from "../utils/incomeUtils";
 import { getTransactionProductUrls } from "../utils/urlUtils";
+import { getToggleCheckedUpdates, isTransactionChecked } from "../utils/checklistUtils";
 import {
   getMonthlyInstallmentsTotal,
   getActiveInstallmentsForMonth,
@@ -53,6 +55,7 @@ interface HomeSectionTabsProps {
   onNextMonth?: () => void;
   slideDirection?: number;
   isModalBlocked?: boolean;
+  checklistConfig?: ChecklistConfig;
 }
 
 export default function HomeSectionTabs({
@@ -69,9 +72,13 @@ export default function HomeSectionTabs({
   onNextMonth,
   slideDirection = 1,
   isModalBlocked = false,
+  checklistConfig = { expenses: false, planning: false },
 }: HomeSectionTabsProps) {
   const [selectedTransactionForDetail, setSelectedTransactionForDetail] = useState<Transaction | null>(null);
   const monthLabel = formatMonthLabel(selectedMonth);
+  const isChecklistActive =
+    (activeTab === "expenses" && Boolean(checklistConfig?.expenses)) ||
+    (activeTab === "planning" && Boolean(checklistConfig?.planning));
   const isMonthSwipeEnabled =
     (activeTab === "expenses" || activeTab === "installments") &&
     Boolean(onPrevMonth && onNextMonth);
@@ -253,29 +260,50 @@ export default function HomeSectionTabs({
   const accentTheme =
     activeTab === "expenses"
       ? {
-          hairline: "via-rose-400/65",
-          glowStyle: "radial-gradient(circle, rgba(244,63,94,0.16) 0%, transparent 70%)",
-          iconBox: "bg-rose-500/10 border-rose-500/25 text-rose-400",
-          totalText: "text-rose-400",
-          addBtn: "bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/30 text-rose-300",
-          backBtn: "hover:border-rose-500/40 hover:text-rose-300",
+          hairlineClass: "",
+          hairlineStyle: {
+            background: "linear-gradient(90deg, transparent, rgba(var(--accent-expenses-rgb), 0.7), transparent)",
+          } as React.CSSProperties,
+          glowStyle: "radial-gradient(circle, var(--accent-expenses-glow) 0%, transparent 70%)",
+          iconBoxClass: "",
+          iconBoxStyle: {
+            backgroundColor: "var(--accent-expenses-bg-soft)",
+            borderColor: "var(--accent-expenses-border)",
+            color: "var(--accent-expenses-text)",
+          } as React.CSSProperties,
+          totalTextClass: "",
+          totalTextStyle: { color: "var(--accent-expenses-text)" } as React.CSSProperties,
+          addBtnClass: "btn-accent-expenses-soft",
+          backBtnClass: "back-btn-expenses",
         }
       : activeTab === "installments"
       ? {
-          hairline: "via-purple-400/65",
+          hairlineClass: "via-purple-400/65",
+          hairlineStyle: undefined,
           glowStyle: "radial-gradient(circle, rgba(168,85,247,0.16) 0%, transparent 70%)",
-          iconBox: "bg-purple-500/10 border-purple-500/25 text-purple-400",
-          totalText: "text-purple-300",
-          addBtn: "bg-purple-500/15 hover:bg-purple-500/25 border-purple-500/30 text-purple-300",
-          backBtn: "hover:border-purple-500/40 hover:text-purple-300",
+          iconBoxClass: "bg-purple-500/10 border-purple-500/25 text-purple-400",
+          iconBoxStyle: undefined,
+          totalTextClass: "text-purple-300",
+          totalTextStyle: undefined,
+          addBtnClass: "bg-purple-500/15 hover:bg-purple-500/25 border-purple-500/30 text-purple-300",
+          backBtnClass: "hover:border-purple-500/40 hover:text-purple-300",
         }
       : {
-          hairline: "via-cyan-400/65",
-          glowStyle: "radial-gradient(circle, rgba(6,182,212,0.16) 0%, transparent 70%)",
-          iconBox: "bg-cyan-500/10 border-cyan-500/25 text-cyan-400",
-          totalText: "text-cyan-300",
-          addBtn: "bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/30 text-cyan-300",
-          backBtn: "hover:border-cyan-500/40 hover:text-cyan-300",
+          hairlineClass: "",
+          hairlineStyle: {
+            background: "linear-gradient(90deg, transparent, rgba(var(--accent-planning-rgb), 0.7), transparent)",
+          } as React.CSSProperties,
+          glowStyle: "radial-gradient(circle, var(--accent-planning-glow) 0%, transparent 70%)",
+          iconBoxClass: "",
+          iconBoxStyle: {
+            backgroundColor: "var(--accent-planning-bg-soft)",
+            borderColor: "var(--accent-planning-border)",
+            color: "var(--accent-planning-text)",
+          } as React.CSSProperties,
+          totalTextClass: "",
+          totalTextStyle: { color: "var(--accent-planning-text)" } as React.CSSProperties,
+          addBtnClass: "btn-accent-planning-soft",
+          backBtnClass: "back-btn-planning",
         };
 
   const sharedLayoutTransition = {
@@ -301,7 +329,10 @@ export default function HomeSectionTabs({
         {/* Hairline superior e glow leve mantendo a cor de destaque do card */}
         <div
           aria-hidden="true"
-          className={`fixed inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent ${accentTheme.hairline} to-transparent pointer-events-none z-20`}
+          style={accentTheme.hairlineStyle}
+          className={`fixed inset-x-0 top-0 h-[2px] ${
+            accentTheme.hairlineClass ? `bg-gradient-to-r from-transparent ${accentTheme.hairlineClass} to-transparent` : ""
+          } pointer-events-none z-20`}
         />
         <div
           aria-hidden="true"
@@ -317,7 +348,7 @@ export default function HomeSectionTabs({
                 <button
                   type="button"
                   onClick={onBackToHome}
-                  className={`min-h-[44px] min-w-[44px] rounded-2xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95 ${accentTheme.backBtn}`}
+                  className={`min-h-[44px] min-w-[44px] rounded-2xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95 ${accentTheme.backBtnClass}`}
                   title="Voltar para o Início"
                   aria-label="Voltar para o Início"
                 >
@@ -327,7 +358,8 @@ export default function HomeSectionTabs({
 
               <div
                 key={`icon-${activeTab}`}
-                className={`bento-icon-enter w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${accentTheme.iconBox}`}
+                style={accentTheme.iconBoxStyle}
+                className={`bento-icon-enter w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${accentTheme.iconBoxClass}`}
               >
                 {activeTab === "expenses" ? (
                   <TrendingDown className="w-5 h-5 stroke-[2.2]" />
@@ -385,7 +417,10 @@ export default function HomeSectionTabs({
                     : "Dívida Restante no Mês"
                   : "Total"}
               </span>
-              <div className={`text-base sm:text-xl font-black font-mono tabular-nums leading-tight ${accentTheme.totalText}`}>
+              <div
+                style={accentTheme.totalTextStyle}
+                className={`text-base sm:text-xl font-black font-mono tabular-nums leading-tight ${accentTheme.totalTextClass}`}
+              >
                 R${" "}
                 <AnimatedNumber
                   value={
@@ -427,6 +462,75 @@ export default function HomeSectionTabs({
                   transition={{ duration: 0.18, ease: [0.25, 1, 0.5, 1] }}
                   className="space-y-5"
                 >
+            {/* BARRA DE PROGRESSO DO MODO CHECKLIST */}
+            {isChecklistActive && currentList.length > 0 && (() => {
+              const checkedCount = currentList.filter((item) =>
+                isTransactionChecked(item, selectedMonth)
+              ).length;
+              const totalCount = currentList.length;
+              const pct = totalCount > 0 ? Math.round((checkedCount / totalCount) * 100) : 0;
+              return (
+                <div className="bg-slate-900/90 border border-slate-800/80 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      style={
+                        activeTab === "planning"
+                          ? {
+                              backgroundColor: "var(--accent-planning-bg-soft)",
+                              borderColor: "var(--accent-planning-border)",
+                              color: "var(--accent-planning-text)",
+                            }
+                          : undefined
+                      }
+                      className={`p-1.5 rounded-lg border shrink-0 ${
+                        activeTab === "planning"
+                          ? ""
+                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-400"
+                      }`}
+                    >
+                      <ListChecks className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">
+                        Modo Checklist
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {checkedCount} de {totalCount}{" "}
+                        {checkedCount === 1 ? "marcado" : "marcados"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="w-24 sm:w-32 h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          activeTab === "planning" ? "" : "bg-emerald-500"
+                        }`}
+                        style={{
+                          width: `${pct}%`,
+                          ...(activeTab === "planning"
+                            ? { backgroundColor: "var(--accent-planning)" }
+                            : {}),
+                        }}
+                      />
+                    </div>
+                    <span
+                      style={
+                        activeTab === "planning"
+                          ? { color: "var(--accent-planning-text)" }
+                          : undefined
+                      }
+                      className={`text-xs font-mono font-black tabular-nums ${
+                        activeTab === "planning" ? "" : "text-emerald-400"
+                      }`}
+                    >
+                      {pct}%
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* LISTAGEM DOS ITENS COM CASCATA SUAVE (.item) */}
             {currentList.length === 0 ? (
               <div
@@ -445,7 +549,7 @@ export default function HomeSectionTabs({
                         : "bottom_left"
                     );
                   }}
-                  className={`inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2.5 rounded-xl border cursor-pointer transition-colors ${accentTheme.addBtn}`}
+                  className={`inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2.5 rounded-xl border cursor-pointer transition-colors ${accentTheme.addBtnClass}`}
                 >
                   <Plus className="w-4 h-4" /> Adicionar Primeiro Item
                 </button>
@@ -459,11 +563,12 @@ export default function HomeSectionTabs({
                   const meta = isInst ? getInstallmentMeta(t) : null;
                   const isFinished = isInst && remainingCount === 0;
                   const remainingBalance = t.amount * remainingCount;
+                  const itemChecked = isChecklistActive && isTransactionChecked(t, selectedMonth);
 
                   const accentStripeClass = t.isDiscount
                     ? "bg-emerald-500"
                     : activeTab === "planning"
-                    ? "bg-cyan-500/65 group-hover:bg-cyan-400"
+                    ? "stripe-accent-planning"
                     : t.isOrangeHighlight
                     ? "bg-amber-500"
                     : isInst && activeTab === "expenses"
@@ -474,7 +579,7 @@ export default function HomeSectionTabs({
                     ? isFinished
                       ? "bg-slate-600"
                       : "bg-purple-500/60 group-hover:bg-purple-500"
-                    : "bg-rose-500/60 group-hover:bg-rose-500";
+                    : "stripe-accent-expenses";
 
                   const rowTintClass = t.isDiscount
                     ? "bg-emerald-500/5"
@@ -490,17 +595,59 @@ export default function HomeSectionTabs({
                     ? "bg-slate-900/40 opacity-60"
                     : "";
 
+                  const usePlanningPriceColor = activeTab === "planning";
+                  const useExpensePriceColor =
+                    !t.isDiscount &&
+                    !(t.isOrangeHighlight && activeTab === "expenses") &&
+                    activeTab !== "planning" &&
+                    !(isInst && activeTab === "expenses") &&
+                    activeTab !== "installments";
+
                   return (
                     <div
                       key={t.id}
                       style={{ "--i": index } as React.CSSProperties}
                       onClick={() => setSelectedTransactionForDetail(t)}
-                      className={`item relative p-3.5 sm:p-4 pl-4 sm:pl-5 border-b border-slate-800/80 last:border-b-0 flex items-center justify-between gap-3 hover:bg-slate-800/50 active:bg-slate-800/70 transition-colors cursor-pointer group ${rowTintClass}`}
+                      className={`item relative p-3.5 sm:p-4 pl-4 sm:pl-5 border-b border-slate-800/80 last:border-b-0 flex items-center justify-between gap-3 hover:bg-slate-800/50 active:bg-slate-800/70 transition-colors cursor-pointer group ${rowTintClass} ${
+                        itemChecked ? "opacity-65" : ""
+                      }`}
                     >
                       <span
                         aria-hidden="true"
                         className={`absolute left-0 inset-y-0 w-1 transition-colors pointer-events-none ${accentStripeClass}`}
                       />
+                      {isChecklistActive && (
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={itemChecked}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onUpdateTransaction(t.id, getToggleCheckedUpdates(t, selectedMonth));
+                          }}
+                          style={
+                            itemChecked && activeTab === "planning"
+                              ? {
+                                  backgroundColor: "var(--accent-planning)",
+                                  borderColor: "var(--accent-planning-border-strong)",
+                                  color: "var(--accent-planning-contrast)",
+                                  boxShadow: "0 2px 8px rgba(var(--accent-planning-rgb), 0.25)",
+                                }
+                              : undefined
+                          }
+                          className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-90 ${
+                            itemChecked
+                              ? activeTab === "planning"
+                                ? ""
+                                : "bg-emerald-500 border-emerald-400 text-slate-950 shadow-sm shadow-emerald-500/20"
+                              : "bg-slate-950 border-slate-700 hover:border-slate-500 text-transparent"
+                          }`}
+                          title={itemChecked ? "Desmarcar item" : "Marcar como concluído"}
+                          aria-label={itemChecked ? `Desmarcar ${t.description}` : `Marcar ${t.description}`}
+                        >
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        </button>
+                      )}
                       {/* Miniatura à esquerda do título para Planejamento & Metas */}
                       {activeTab === "planning" &&
                         (t.imageUrl ? (
@@ -512,7 +659,14 @@ export default function HomeSectionTabs({
                             loading="lazy"
                           />
                         ) : (
-                          <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0 self-center">
+                          <div
+                            style={{
+                              backgroundColor: "var(--accent-planning-bg-soft)",
+                              borderColor: "var(--accent-planning-border)",
+                              color: "var(--accent-planning-text)",
+                            }}
+                            className="w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 self-center"
+                          >
                             <Target className="w-5 h-5" />
                           </div>
                         ))}
@@ -520,26 +674,37 @@ export default function HomeSectionTabs({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span
-                            className={`text-sm font-bold text-white transition-colors ${
-                              t.isDiscount
-                                ? "group-hover:text-emerald-300"
-                                : activeTab === "planning"
-                                ? "group-hover:text-cyan-300"
-                                : t.isOrangeHighlight
-                                ? "group-hover:text-amber-300"
-                                : isInst && activeTab === "expenses"
-                                ? "group-hover:text-purple-400"
-                                : t.isRecurring && activeTab === "expenses"
-                                ? "group-hover:text-sky-300"
-                                : activeTab === "installments"
-                                ? "group-hover:text-purple-400"
-                                : "group-hover:text-rose-400"
+                            className={`text-sm font-bold transition-colors ${
+                              itemChecked
+                                ? "line-through text-slate-400"
+                                : `text-white ${
+                                    t.isDiscount
+                                      ? "group-hover:text-emerald-300"
+                                      : activeTab === "planning"
+                                      ? "row-title-planning"
+                                      : t.isOrangeHighlight
+                                      ? "group-hover:text-amber-300"
+                                      : isInst && activeTab === "expenses"
+                                      ? "group-hover:text-purple-400"
+                                      : t.isRecurring && activeTab === "expenses"
+                                      ? "group-hover:text-sky-300"
+                                      : activeTab === "installments"
+                                      ? "group-hover:text-purple-400"
+                                      : "row-title-expenses"
+                                  }`
                             }`}
                           >
                             {t.description}
                           </span>
                           {activeTab === "planning" && stripMetaFromNote(t.note) && (
-                            <span className="text-[10px] bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded-md font-mono">
+                            <span
+                              style={{
+                                backgroundColor: "var(--accent-planning-bg-soft)",
+                                borderColor: "var(--accent-planning-border)",
+                                color: "var(--accent-planning-text)",
+                              }}
+                              className="text-[10px] border px-2 py-0.5 rounded-md font-mono"
+                            >
                               {stripMetaFromNote(t.note)}
                             </span>
                           )}
@@ -554,7 +719,14 @@ export default function HomeSectionTabs({
                               const linkCount = getTransactionProductUrls(t).length;
                               if (linkCount === 0) return null;
                               return (
-                                <span className="inline-flex items-center gap-1 text-[10px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 px-2 py-0.5 rounded-full font-semibold">
+                                <span
+                                  style={{
+                                    backgroundColor: "var(--accent-planning-bg-soft)",
+                                    borderColor: "var(--accent-planning-border)",
+                                    color: "var(--accent-planning-text)",
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[10px] border px-2 py-0.5 rounded-full font-semibold"
+                                >
                                   <Link2 className="w-2.5 h-2.5" />
                                   {linkCount === 1 ? "Link salvo" : `${linkCount} links salvos`}
                                 </span>
@@ -582,18 +754,25 @@ export default function HomeSectionTabs({
                       <div className="text-right flex items-center gap-3 sm:gap-4 shrink-0">
                         <div>
                           <div
+                            style={
+                              usePlanningPriceColor
+                                ? { color: "var(--accent-planning-text)" }
+                                : useExpensePriceColor
+                                ? { color: "var(--accent-expenses-text)" }
+                                : undefined
+                            }
                             className={`text-sm sm:text-base font-black font-mono tabular-nums ${
                               t.isDiscount
                                 ? "text-emerald-400"
                                 : t.isOrangeHighlight && activeTab === "expenses"
                                 ? "text-amber-300"
                                 : activeTab === "planning"
-                                ? "text-cyan-300"
+                                ? ""
                                 : isInst && activeTab === "expenses"
                                 ? "text-purple-300"
                                 : activeTab === "installments"
                                 ? "text-purple-300"
-                                : "text-rose-400"
+                                : ""
                             }`}
                           >
                             {t.isDiscount ? "+ " : ""}

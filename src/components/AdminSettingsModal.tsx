@@ -30,9 +30,13 @@ import {
   KeyRound,
   Upload,
   Sparkles,
+  ListChecks,
+  TrendingDown,
+  Target,
 } from "lucide-react";
 import { isUserAdmin, ADMIN_EMAIL, ADMIN_USERNAME } from "../lib/admin";
 import { useModalBackHandler } from "../hooks/useBackNavigation";
+import { ChecklistConfig } from "../types";
 
 interface AdminSettingsModalProps {
   isOpen: boolean;
@@ -50,6 +54,8 @@ interface AdminSettingsModalProps {
   transactionsCount: number;
   budgetsCount: number;
   modalMode?: "salary" | "admin";
+  checklistConfig?: ChecklistConfig;
+  onUpdateChecklistConfig?: (next: ChecklistConfig) => void;
 }
 
 interface SystemStatus {
@@ -90,6 +96,8 @@ export default function AdminSettingsModal({
   transactionsCount,
   budgetsCount,
   modalMode = "salary",
+  checklistConfig = { expenses: false, planning: false },
+  onUpdateChecklistConfig,
 }: AdminSettingsModalProps) {
   const isAdmin = isUserAdmin(user);
   const isSalaryOnly = modalMode === "salary" || !isAdmin;
@@ -417,6 +425,117 @@ CREATE TABLE IF NOT EXISTS public.transactions (
                     )}
                   </button>
                 </form>
+
+                {/* MODO CHECKLIST (GASTOS E METAS) */}
+                {onUpdateChecklistConfig && (
+                  <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-5 space-y-4">
+                    <div className="flex items-start gap-3">
+                      <div className="p-2.5 bg-cyan-500/15 text-cyan-400 rounded-xl border border-cyan-500/25 shrink-0">
+                        <ListChecks className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-black text-white">Modo Checklist</h4>
+                        <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                          Adiciona caixas de marcação nos itens para você ir marcando o que já foi pago ou adquirido.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {/* Toggle Checklist Gastos */}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={checklistConfig.expenses}
+                        onClick={() =>
+                          onUpdateChecklistConfig({
+                            ...checklistConfig,
+                            expenses: !checklistConfig.expenses,
+                          })
+                        }
+                        className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer ${
+                          checklistConfig.expenses
+                            ? "bg-rose-500/10 border-rose-500/35"
+                            : "bg-slate-900/70 border-slate-800 hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={`p-2 rounded-lg shrink-0 ${
+                              checklistConfig.expenses
+                                ? "bg-rose-500/20 text-rose-400"
+                                : "bg-slate-800 text-slate-400"
+                            }`}
+                          >
+                            <TrendingDown className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-white">
+                              Checklist nos Gastos do Mês
+                            </p>
+                            <p className="text-[11px] text-slate-400">
+                              Marcar contas e despesas já pagas
+                            </p>
+                          </div>
+                        </div>
+
+                        <div
+                          className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                            checklistConfig.expenses ? "bg-emerald-500 justify-end" : "bg-slate-700 justify-start"
+                          }`}
+                        >
+                          <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                        </div>
+                      </button>
+
+                      {/* Toggle Checklist Metas e Planejamentos */}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={checklistConfig.planning}
+                        onClick={() =>
+                          onUpdateChecklistConfig({
+                            ...checklistConfig,
+                            planning: !checklistConfig.planning,
+                          })
+                        }
+                        className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer ${
+                          checklistConfig.planning
+                            ? "bg-cyan-500/10 border-cyan-500/35"
+                            : "bg-slate-900/70 border-slate-800 hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={`p-2 rounded-lg shrink-0 ${
+                              checklistConfig.planning
+                                ? "bg-cyan-500/20 text-cyan-400"
+                                : "bg-slate-800 text-slate-400"
+                            }`}
+                          >
+                            <Target className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-white">
+                              Checklist em Metas & Planejamento
+                            </p>
+                            <p className="text-[11px] text-slate-400">
+                              Marcar itens comprados ou metas concluídas
+                            </p>
+                          </div>
+                        </div>
+
+                        <div
+                          className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                            checklistConfig.planning ? "bg-emerald-500 justify-end" : "bg-slate-700 justify-start"
+                          }`}
+                        >
+                          <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* DICA DE COMO FUNCIONA O ORÇAMENTO */}
                 <div className="bg-slate-950/40 border border-slate-800/80 p-4 rounded-xl flex items-start gap-3">

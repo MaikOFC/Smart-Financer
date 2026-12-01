@@ -7,6 +7,25 @@
 
 :root {
   --app-font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --accent-expenses: #f43f5e;
+  --accent-expenses-rgb: 244, 63, 94;
+  --accent-expenses-text: #fb7185;
+  --accent-expenses-bg-soft: rgba(244, 63, 94, 0.12);
+  --accent-expenses-bg-hover: rgba(244, 63, 94, 0.22);
+  --accent-expenses-border: rgba(244, 63, 94, 0.28);
+  --accent-expenses-border-strong: rgba(244, 63, 94, 0.48);
+  --accent-expenses-glow: rgba(244, 63, 94, 0.16);
+  --accent-expenses-contrast: #ffffff;
+
+  --accent-planning: #06b6d4;
+  --accent-planning-rgb: 6, 182, 212;
+  --accent-planning-text: #22d3ee;
+  --accent-planning-bg-soft: rgba(6, 182, 212, 0.12);
+  --accent-planning-bg-hover: rgba(6, 182, 212, 0.22);
+  --accent-planning-border: rgba(6, 182, 212, 0.28);
+  --accent-planning-border-strong: rgba(6, 182, 212, 0.48);
+  --accent-planning-glow: rgba(6, 182, 212, 0.16);
+  --accent-planning-contrast: #020617;
 }
 
 html,
@@ -436,3 +455,78 @@ body {
     will-change: auto !important;
   }
 }
+
+/* =========================================================================
+   CORES DE DESTAQUE PERSONALIZÁVEIS (GASTOS & METAS/PLANEJAMENTO)
+   ========================================================================= */
+.bento-card-expenses {
+  border-color: var(--accent-expenses-border);
+}
+.bento-card-expenses:hover {
+  border-color: var(--accent-expenses-border-strong);
+}
+.bento-card-expenses:hover .bento-sub-expenses {
+  color: var(--accent-expenses-text);
+}
+
+.bento-card-planning {
+  border-color: var(--accent-planning-border);
+}
+.bento-card-planning:hover {
+  border-color: var(--accent-planning-border-strong);
+}
+.bento-card-planning:hover .bento-sub-planning {
+  color: var(--accent-planning-text);
+}
+
+.btn-accent-expenses-soft {
+  background-color: var(--accent-expenses-bg-soft);
+  border-color: var(--accent-expenses-border);
+  color: var(--accent-expenses-text);
+}
+.btn-accent-expenses-soft:hover {
+  background-color: var(--accent-expenses-bg-hover);
+  border-color: var(--accent-expenses-border-strong);
+}
+
+.btn-accent-planning-soft {
+  background-color: var(--accent-planning-bg-soft);
+  border-color: var(--accent-planning-border);
+  color: var(--accent-planning-text);
+}
+.btn-accent-planning-soft:hover {
+  background-color: var(--accent-planning-bg-hover);
+  border-color: var(--accent-planning-border-strong);
+}
+
+.back-btn-expenses:hover {
+  border-color: var(--accent-expenses-border-strong);
+  color: var(--accent-expenses-text);
+}
+
+.back-btn-planning:hover {
+  border-color: var(--accent-planning-border-strong);
+  color: var(--accent-planning-text);
+}
+
+.stripe-accent-expenses {
+  background-color: rgba(var(--accent-expenses-rgb), 0.65);
+}
+.group:hover .stripe-accent-expenses {
+  background-color: var(--accent-expenses);
+}
+
+.stripe-accent-planning {
+  background-color: rgba(var(--accent-planning-rgb), 0.65);
+}
+.group:hover .stripe-accent-planning {
+  background-color: var(--accent-planning);
+}
+
+.group:hover .row-title-expenses {
+  color: var(--accent-expenses-text);
+}
+.group:hover .row-title-planning {
+  color: var(--accent-planning-text);
+}
+

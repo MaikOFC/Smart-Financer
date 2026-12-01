@@ -16,10 +16,11 @@ import {
   LabelList,
   ReferenceLine,
 } from "recharts";
-import { IncomeConfig, Transaction } from "../types";
+import { AccentColorsConfig, IncomeConfig, Transaction } from "../types";
 import { PieChart as PieIcon, BarChart2, TrendingUp, CreditCard, ChevronRight, ChevronLeft } from "lucide-react";
 import { getMonthlyInstallmentsTotal, getActiveInstallmentsForMonth } from "../utils/installmentUtils";
 import { calculateNetIncomeForMonth } from "../utils/incomeUtils";
+import { DEFAULT_ACCENT_COLORS, mixHex } from "../utils/accentColors";
 
 interface FinanceChartsProps {
   transactions: Transaction[];
@@ -27,6 +28,7 @@ interface FinanceChartsProps {
   selectedMonth: string; // YYYY-MM
   defaultSalary?: number;
   incomeConfig?: IncomeConfig;
+  accentColors?: AccentColorsConfig;
 }
 
 const CATEGORY_COLORS = [
@@ -48,7 +50,10 @@ export default function FinanceCharts({
   selectedMonth,
   defaultSalary = 2500,
   incomeConfig,
+  accentColors = DEFAULT_ACCENT_COLORS,
 }: FinanceChartsProps) {
+  const expensesHex = accentColors?.expenses || DEFAULT_ACCENT_COLORS.expenses;
+  const expensesActiveHex = mixHex(expensesHex, "#ffffff", 0.2);
   const [activeTab, setActiveTab] = useState<"overview" | "categories" | "history">("overview");
   const [isPieHovered, setIsPieHovered] = useState(false);
   const [activePieIndex, setActivePieIndex] = useState<number | null>(null);
@@ -109,8 +114,8 @@ export default function FinanceCharts({
       monthlyPieData.push({
         name: "Despesas do Mês",
         valor: leftExpenses,
-        fill: "#f43f5e",
-        colorClass: "bg-rose-500 text-rose-400",
+        fill: expensesHex,
+        colorClass: "",
       });
       monthlyPieData.push({
         name: "Parcelas de Cartão",
@@ -122,8 +127,8 @@ export default function FinanceCharts({
       monthlyPieData.push({
         name: "Gastos do Mês",
         valor: safeTotalDespesas,
-        fill: "#f43f5e",
-        colorClass: "bg-rose-500 text-rose-400",
+        fill: expensesHex,
+        colorClass: "",
       });
     }
 
@@ -430,10 +435,10 @@ export default function FinanceCharts({
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
+              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: expensesHex }} />
               <span className="text-slate-300">Gastos:</span>
             </div>
-            <span className="font-bold text-rose-400">{formatCurrency(data.gastos)}</span>
+            <span className="font-bold" style={{ color: "var(--accent-expenses-text)" }}>{formatCurrency(data.gastos)}</span>
           </div>
 
           <div className="flex items-center justify-between gap-3">
@@ -468,9 +473,10 @@ export default function FinanceCharts({
               onClick={() => setActiveTab("overview")}
               title="Gastos do Mês"
               aria-label="Gastos do Mês"
+              style={activeTab === "overview" ? { color: "var(--accent-expenses-text)" } : undefined}
               className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
                 activeTab === "overview"
-                  ? "bg-slate-800 text-rose-400 shadow-sm border border-slate-700/60"
+                  ? "bg-slate-800 shadow-sm border border-slate-700/60"
                   : "text-slate-400 hover:text-slate-200 hover:bg-slate-900/60"
               }`}
             >
@@ -588,18 +594,26 @@ export default function FinanceCharts({
                   {/* Card: Gastos Totais */}
                   <div
                     onClick={() => setActivePieIndex((prev) => (prev === 0 ? null : 0))}
+                    style={
+                      activePieIndex === 0
+                        ? {
+                            borderColor: "var(--accent-expenses-border-strong)",
+                            boxShadow: "0 0 0 2px var(--accent-expenses-border)",
+                          }
+                        : undefined
+                    }
                     className={`p-3 rounded-2xl border transition-all cursor-pointer space-y-1 ${
                       activePieIndex === 0
-                        ? "bg-slate-900 border-rose-500/60 ring-2 ring-rose-500/40 shadow-md scale-[1.01]"
+                        ? "bg-slate-900 shadow-md scale-[1.01]"
                         : "bg-slate-950/60 border-slate-800/80 hover:bg-slate-900/40"
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: expensesHex }} />
                         <span className="text-slate-300 font-medium">Gastos Totais (Despesas)</span>
                       </div>
-                      <span className="font-bold font-mono text-rose-400 text-sm">
+                      <span className="font-bold font-mono text-sm" style={{ color: "var(--accent-expenses-text)" }}>
                         {formatCurrency(safeTotalDespesas)}
                       </span>
                     </div>
@@ -823,10 +837,16 @@ export default function FinanceCharts({
 
               {/* Indicadores dos Totais Acumulados no Ano */}
               <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
-                <div className="flex items-center gap-1.5 bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 rounded-xl">
-                  <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                <div
+                  style={{
+                    backgroundColor: "var(--accent-expenses-bg-soft)",
+                    borderColor: "var(--accent-expenses-border)",
+                  }}
+                  className="flex items-center gap-1.5 border px-2.5 py-1 rounded-xl"
+                >
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: expensesHex }} />
                   <span className="text-slate-400 text-[11px] font-sans">Gastos:</span>
-                  <span className="font-bold text-rose-400">{formatCurrency(totalAnoGastos)}</span>
+                  <span className="font-bold" style={{ color: "var(--accent-expenses-text)" }}>{formatCurrency(totalAnoGastos)}</span>
                 </div>
                 <div className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-xl">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
@@ -866,10 +886,10 @@ export default function FinanceCharts({
                     type="monotone"
                     name="Gastos"
                     dataKey="gastos"
-                    stroke="#f43f5e"
+                    stroke={expensesHex}
                     strokeWidth={3}
-                    dot={{ r: 4, fill: "#f43f5e", strokeWidth: 2, stroke: "#020617" }}
-                    activeDot={{ r: 6, fill: "#fb7185", stroke: "#ffffff", strokeWidth: 2 }}
+                    dot={{ r: 4, fill: expensesHex, strokeWidth: 2, stroke: "#020617" }}
+                    activeDot={{ r: 6, fill: expensesActiveHex, stroke: "#ffffff", strokeWidth: 2 }}
                   />
                   <Line
                     type="monotone"
@@ -888,7 +908,7 @@ export default function FinanceCharts({
             <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-400">
               <div className="flex flex-wrap items-center gap-4">
                 <div className="flex items-center gap-2">
-                  <span className="w-3.5 h-1 rounded-full bg-rose-500 shrink-0" />
+                  <span className="w-3.5 h-1 rounded-full shrink-0" style={{ backgroundColor: expensesHex }} />
                   <span className="text-slate-300 font-medium">Gastos (Despesas Reais)</span>
                 </div>
                 <div className="flex items-center gap-2">

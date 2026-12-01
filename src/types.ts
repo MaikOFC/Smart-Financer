@@ -15,6 +15,18 @@ export interface Transaction {
   productUrl?: string;
   productUrls?: string[];
   isRecurring?: boolean;
+  isChecked?: boolean;
+  checkedMonths?: string[];
+}
+
+export interface ChecklistConfig {
+  expenses: boolean;
+  planning: boolean;
+}
+
+export interface AccentColorsConfig {
+  expenses: string;
+  planning: string;
 }
 
 export interface MonthlyBudget {

@@ -29,11 +29,24 @@ import {
   Loader2,
   ArrowLeft,
   Mail,
+  ListChecks,
+  TrendingDown,
+  Target,
+  Palette,
+  Check,
+  RotateCcw,
 } from "lucide-react";
 import { ThemeMode } from "../lib/theme";
 import { CURRENT_CLIENT_VERSION, checkServerVersion, forceReloadApp } from "../lib/updateManager";
 import { useModalBackHandler } from "../hooks/useBackNavigation";
 import { PWAInstallButton } from "./PWAInstallButton";
+import { AccentColorsConfig, ChecklistConfig } from "../types";
+import {
+  ACCENT_COLOR_PRESETS,
+  DEFAULT_ACCENT_COLORS,
+  getAccentPresetName,
+  getContrastTextOnSolid,
+} from "../utils/accentColors";
 
 interface UserMenuDrawerProps {
   isOpen: boolean;
@@ -53,6 +66,10 @@ interface UserMenuDrawerProps {
   onSetThemeMode?: (mode: ThemeMode) => void;
   onDirectImportFile?: (file: File) => void;
   onOpenTestFeatures?: () => void;
+  checklistConfig?: ChecklistConfig;
+  onUpdateChecklistConfig?: (next: ChecklistConfig) => void;
+  accentColors?: AccentColorsConfig;
+  onUpdateAccentColors?: (next: AccentColorsConfig) => void;
 }
 
 export default function UserMenuDrawer({
@@ -73,6 +90,10 @@ export default function UserMenuDrawer({
   onSetThemeMode,
   onDirectImportFile,
   onOpenTestFeatures,
+  checklistConfig = { expenses: false, planning: false },
+  onUpdateChecklistConfig,
+  accentColors = DEFAULT_ACCENT_COLORS,
+  onUpdateAccentColors,
 }: UserMenuDrawerProps) {
   const spreadsheetInputRef = useRef<HTMLInputElement | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
@@ -222,7 +243,7 @@ export default function UserMenuDrawer({
                       <h3 className="text-sm font-black text-slate-900 dark:text-white tracking-tight">
                         Meu Perfil
                       </h3>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">Dados & Conta</p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">Dados, Cores & Conta</p>
                     </div>
                   </div>
                 ) : (
@@ -303,6 +324,183 @@ export default function UserMenuDrawer({
                     </div>
                   </div>
 
+                  {/* PERSONALIZAÇÃO DE CORES DE DESTAQUE NO PERFIL */}
+                  {onUpdateAccentColors && (() => {
+                    const isDefaultColors =
+                      accentColors.expenses.toLowerCase() === DEFAULT_ACCENT_COLORS.expenses.toLowerCase() &&
+                      accentColors.planning.toLowerCase() === DEFAULT_ACCENT_COLORS.planning.toLowerCase();
+
+                    const renderColorGroup = (
+                      key: "expenses" | "planning",
+                      title: string,
+                      subtitle: string,
+                      icon: React.ReactNode
+                    ) => {
+                      const currentHex = accentColors[key];
+                      const isPresetSelected = ACCENT_COLOR_PRESETS.some(
+                        (p) => p.hex.toLowerCase() === currentHex.toLowerCase()
+                      );
+
+                      return (
+                        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div
+                                className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0"
+                                style={{
+                                  backgroundColor: `var(--accent-${key}-bg-soft)`,
+                                  borderColor: `var(--accent-${key}-border)`,
+                                  color: `var(--accent-${key}-text)`,
+                                }}
+                              >
+                                {icon}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {title}
+                                </p>
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                  {subtitle}
+                                </p>
+                              </div>
+                            </div>
+                            <span
+                              className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border shrink-0"
+                              style={{
+                                backgroundColor: `var(--accent-${key}-bg-soft)`,
+                                borderColor: `var(--accent-${key}-border)`,
+                                color: `var(--accent-${key}-text)`,
+                              }}
+                            >
+                              {getAccentPresetName(currentHex)}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-7 gap-1.5 pt-0.5">
+                            {ACCENT_COLOR_PRESETS.map((preset) => {
+                              const selected =
+                                preset.hex.toLowerCase() === currentHex.toLowerCase();
+                              return (
+                                <button
+                                  key={`${key}-${preset.id}`}
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateAccentColors({
+                                      ...accentColors,
+                                      [key]: preset.hex,
+                                    })
+                                  }
+                                  className={`w-full aspect-square rounded-lg flex items-center justify-center transition-transform cursor-pointer active:scale-90 ${
+                                    selected
+                                      ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 ring-slate-900 dark:ring-white scale-105"
+                                      : "hover:scale-105 opacity-90 hover:opacity-100"
+                                  }`}
+                                  style={{ backgroundColor: preset.hex }}
+                                  title={preset.name}
+                                  aria-label={`Cor ${preset.name} para ${title}`}
+                                >
+                                  {selected && (
+                                    <Check
+                                      className="w-3.5 h-3.5 stroke-[3]"
+                                      style={{ color: getContrastTextOnSolid(preset.hex) }}
+                                    />
+                                  )}
+                                </button>
+                              );
+                            })}
+
+                            {/* Seletor de cor livre */}
+                            <label
+                              className={`relative w-full aspect-square rounded-lg flex items-center justify-center cursor-pointer transition-transform hover:scale-105 border border-slate-300 dark:border-slate-700 overflow-hidden ${
+                                !isPresetSelected
+                                  ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 ring-slate-900 dark:ring-white scale-105"
+                                  : ""
+                              }`}
+                              style={{
+                                background: !isPresetSelected
+                                  ? currentHex
+                                  : "conic-gradient(from 0deg, #f43f5e, #f59e0b, #10b981, #06b6d4, #6366f1, #a855f7, #f43f5e)",
+                              }}
+                              title="Escolher outra cor personalizada"
+                            >
+                              <input
+                                type="color"
+                                value={currentHex}
+                                onChange={(e) =>
+                                  onUpdateAccentColors({
+                                    ...accentColors,
+                                    [key]: e.target.value,
+                                  })
+                                }
+                                className="sr-only"
+                                aria-label={`Escolher cor personalizada para ${title}`}
+                              />
+                              {!isPresetSelected ? (
+                                <Check
+                                  className="w-3.5 h-3.5 stroke-[3]"
+                                  style={{ color: getContrastTextOnSolid(currentHex) }}
+                                />
+                              ) : (
+                                <span className="w-2.5 h-2.5 rounded-full bg-white/95 shadow-sm" />
+                              )}
+                            </label>
+                          </div>
+                        </div>
+                      );
+                    };
+
+                    return (
+                      <div
+                        id="profile-accent-colors-section"
+                        className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0">
+                              <Palette className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                Cores de Destaque
+                              </p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                Personalize gastos, metas e planejamento
+                              </p>
+                            </div>
+                          </div>
+
+                          {!isDefaultColors && (
+                            <button
+                              id="btn-reset-accent-colors"
+                              type="button"
+                              onClick={() => onUpdateAccentColors({ ...DEFAULT_ACCENT_COLORS })}
+                              className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
+                              title="Restaurar cores padrão"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Padrão</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="space-y-2.5">
+                          {renderColorGroup(
+                            "expenses",
+                            "Gastos & Despesas",
+                            "Cards, abas, totais e gráficos",
+                            <TrendingDown className="w-3.5 h-3.5" />
+                          )}
+                          {renderColorGroup(
+                            "planning",
+                            "Metas & Planejamento",
+                            "Objetivos, links e compras futuras",
+                            <Target className="w-3.5 h-3.5" />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* OPÇÃO DE APAGAR CONTA DENTRO DO PERFIL */}
                   <div className="p-4 rounded-2xl bg-red-50/70 dark:bg-red-950/20 border border-red-200 dark:border-red-500/25 space-y-3">
                     <div className="flex items-start gap-2.5">
@@ -368,7 +566,19 @@ export default function UserMenuDrawer({
                         {user.email}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-200 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-white/40 dark:border-slate-900/60"
+                        style={{ backgroundColor: accentColors.expenses }}
+                        title="Cor de destaque dos Gastos"
+                      />
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-white/40 dark:border-slate-900/60"
+                        style={{ backgroundColor: accentColors.planning }}
+                        title="Cor de destaque de Metas & Planejamento"
+                      />
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-200 transition-transform group-hover:translate-x-0.5" />
+                    </div>
                   </div>
 
                   {/* SALÁRIO BASE ATUAL */}
@@ -400,9 +610,9 @@ export default function UserMenuDrawer({
                       </div>
                       <div>
                         <p className="text-xs font-bold text-slate-900 dark:text-slate-200 group-hover:text-emerald-600 dark:group-hover:text-white">
-                          Configuração de Salário
+                          Configurações & Salário
                         </p>
-                        <p className="text-[10px] text-slate-500 dark:text-slate-400">Definir salário base mensal e preferências</p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">Salário base, modo checklist e preferências</p>
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 dark:text-slate-600 dark:group-hover:text-slate-300" />
@@ -527,6 +737,111 @@ export default function UserMenuDrawer({
                         <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 dark:text-slate-600 dark:group-hover:text-slate-300" />
                       </button>
                     </>
+                  )}
+
+                  {/* MODO CHECKLIST (GASTOS E METAS) */}
+                  {onUpdateChecklistConfig && (
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-800/80 space-y-2">
+                      <div className="flex items-center justify-between px-2">
+                        <div className="flex items-center gap-1.5">
+                          <ListChecks className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                          <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                            Modo Checklist
+                          </p>
+                        </div>
+                        <span className="text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          {checklistConfig.expenses && checklistConfig.planning
+                            ? "Ambos ativos"
+                            : checklistConfig.expenses
+                            ? "Gastos"
+                            : checklistConfig.planning
+                            ? "Metas"
+                            : "Desativado"}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <button
+                          id="btn-toggle-checklist-expenses"
+                          type="button"
+                          role="switch"
+                          aria-checked={checklistConfig.expenses}
+                          onClick={() =>
+                            onUpdateChecklistConfig({
+                              ...checklistConfig,
+                              expenses: !checklistConfig.expenses,
+                            })
+                          }
+                          className={`w-full flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                            checklistConfig.expenses
+                              ? "bg-rose-50 border-rose-200 dark:bg-rose-500/10 dark:border-rose-500/30"
+                              : "bg-slate-50 hover:bg-slate-100 border-slate-200 dark:bg-slate-950/60 dark:hover:bg-slate-900 dark:border-slate-800/80"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <TrendingDown
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                checklistConfig.expenses
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : "text-slate-500 dark:text-slate-400"
+                              }`}
+                            />
+                            <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 truncate">
+                              Checklist nos Gastos
+                            </span>
+                          </div>
+                          <div
+                            className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                              checklistConfig.expenses
+                                ? "bg-emerald-500 justify-end"
+                                : "bg-slate-300 dark:bg-slate-700 justify-start"
+                            }`}
+                          >
+                            <span className="w-4 h-4 rounded-full bg-white shadow-sm block" />
+                          </div>
+                        </button>
+
+                        <button
+                          id="btn-toggle-checklist-planning"
+                          type="button"
+                          role="switch"
+                          aria-checked={checklistConfig.planning}
+                          onClick={() =>
+                            onUpdateChecklistConfig({
+                              ...checklistConfig,
+                              planning: !checklistConfig.planning,
+                            })
+                          }
+                          className={`w-full flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                            checklistConfig.planning
+                              ? "bg-cyan-50 border-cyan-200 dark:bg-cyan-500/10 dark:border-cyan-500/30"
+                              : "bg-slate-50 hover:bg-slate-100 border-slate-200 dark:bg-slate-950/60 dark:hover:bg-slate-900 dark:border-slate-800/80"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Target
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                checklistConfig.planning
+                                  ? "text-cyan-600 dark:text-cyan-400"
+                                  : "text-slate-500 dark:text-slate-400"
+                              }`}
+                            />
+                            <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 truncate">
+                              Checklist em Metas & Planejamento
+                            </span>
+                          </div>
+                          <div
+                            className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                              checklistConfig.planning
+                                ? "bg-emerald-500 justify-end"
+                                : "bg-slate-300 dark:bg-slate-700 justify-start"
+                            }`}
+                          >
+                            <span className="w-4 h-4 rounded-full bg-white shadow-sm block" />
+                          </div>
+                        </button>
+                      </div>
+                    </div>
                   )}
 
                   {/* SELETOR DE TEMA / APARÊNCIA */}

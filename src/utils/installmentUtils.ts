@@ -129,6 +129,8 @@ export function stripMetaFromNote(note?: string): string {
   return note
     .replace(/\[meta:start=[^,]+,total=[0-9]+\]/gi, "")
     .replace(/\[recorrente\]/gi, "")
+    .replace(/\[checked\]/gi, "")
+    .replace(/\[checked_months:[^\]]+\]/gi, "")
     .replace(/\[img:[^\]]+\]/gi, "")
     .replace(/\[link:[^\]]+\]/gi, "")
     .trim();

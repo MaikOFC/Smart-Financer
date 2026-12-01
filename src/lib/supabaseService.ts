@@ -1,8 +1,10 @@
 import { supabase } from "./supabase";
-import { IncomeConfig, Transaction } from "../types";
+import { AccentColorsConfig, ChecklistConfig, IncomeConfig, Transaction } from "../types";
 import { INITIAL_TRANSACTIONS, INITIAL_BUDGETS } from "../initialData";
 import { sanitizeIncomeConfig } from "../utils/incomeUtils";
 import { getTransactionProductUrls, normalizeSafeHttpUrl } from "../utils/urlUtils";
+import { sanitizeChecklistConfig } from "../utils/checklistUtils";
+import { sanitizeAccentColors } from "../utils/accentColors";
 
 // Helper to check if Supabase is properly configured in the environment
 export function isSupabaseConfigured(): boolean {
@@ -139,6 +141,27 @@ export function mapFromSupabase(row: any): Transaction {
     cleanedNote = cleanedNote.replace(/\[recorrente\]\s*/gi, "").trim();
   }
 
+  let parsedIsChecked = !!(row.is_checked ?? row.checked);
+  if (cleanedNote && /\[checked\]/i.test(cleanedNote)) {
+    parsedIsChecked = true;
+    cleanedNote = cleanedNote.replace(/\[checked\]\s*/gi, "").trim();
+  }
+
+  let parsedCheckedMonths: string[] = Array.isArray(row.checked_months ?? row.checkedMonths)
+    ? (row.checked_months ?? row.checkedMonths).filter((m: any) => typeof m === "string" && /^[0-9]{4}-[0-9]{2}$/.test(m))
+    : [];
+  if (cleanedNote && /\[checked_months:([^\]]+)\]/i.test(cleanedNote)) {
+    const cmMatch = cleanedNote.match(/\[checked_months:([^\]]+)\]/i);
+    if (cmMatch && cmMatch[1]) {
+      const fromTag = cmMatch[1]
+        .split(",")
+        .map((s: string) => s.trim())
+        .filter((s: string) => /^[0-9]{4}-[0-9]{2}$/.test(s));
+      parsedCheckedMonths = Array.from(new Set([...parsedCheckedMonths, ...fromTag]));
+    }
+    cleanedNote = cleanedNote.replace(/\[checked_months:[^\]]+\]\s*/gi, "").trim();
+  }
+
   return {
     id: String(row.id),
     description,
@@ -156,6 +179,8 @@ export function mapFromSupabase(row: any): Transaction {
     productUrl: parsedProductUrls[0] || undefined,
     productUrls: parsedProductUrls.length > 0 ? parsedProductUrls : undefined,
     isRecurring: parsedIsRecurring,
+    isChecked: parsedIsChecked,
+    checkedMonths: parsedCheckedMonths.length > 0 ? parsedCheckedMonths : undefined,
   };
 }
 
@@ -168,6 +193,8 @@ export function mapToSupabase(t: Omit<Transaction, "id"> & { id?: string }, user
     .replace(/\[img:[^\]]+\]\s*/gi, "")
     .replace(/\[link:[^\]]+\]\s*/gi, "")
     .replace(/\[recorrente\]\s*/gi, "")
+    .replace(/\[checked\]\s*/gi, "")
+    .replace(/\[checked_months:[^\]]+\]\s*/gi, "")
     .trim();
 
   // Se tiver imageUrl, codifica no campo note de forma segura (compatível sem alterar schema do Supabase)
@@ -192,6 +219,20 @@ export function mapToSupabase(t: Omit<Transaction, "id"> & { id?: string }, user
   // Se for despesa recorrente na seção "left", codifica [recorrente] no campo note de forma segura
   if (t.isRecurring && validSection === "left" && !t.isDiscount) {
     noteToSave = noteToSave ? `[recorrente] ${noteToSave}` : "[recorrente]";
+  }
+
+  // Checklist tags
+  if (t.isChecked) {
+    noteToSave = noteToSave ? `[checked] ${noteToSave}` : "[checked]";
+  }
+  if (Array.isArray(t.checkedMonths) && t.checkedMonths.length > 0) {
+    const validMonths = Array.from(
+      new Set(t.checkedMonths.filter((m) => typeof m === "string" && /^[0-9]{4}-[0-9]{2}$/.test(m)))
+    ).sort();
+    if (validMonths.length > 0) {
+      const cmTag = `[checked_months:${validMonths.join(",")}]`;
+      noteToSave = noteToSave ? `${cmTag} ${noteToSave}` : cmTag;
+    }
   }
 
   // Se for parcela (bottom_left) e tiver startDate/totalInstallments, codifica no campo note de forma segura
@@ -722,13 +763,17 @@ export async function updateSupabaseTransaction(userId: string, id: string, upda
     updates.imageUrl !== undefined ||
     updates.productUrl !== undefined ||
     updates.productUrls !== undefined ||
-    updates.isRecurring !== undefined
+    updates.isRecurring !== undefined ||
+    updates.isChecked !== undefined ||
+    updates.checkedMonths !== undefined
   ) {
     let baseNote = updates.note !== undefined ? String(updates.note || "") : "";
     let existingImgTag = "";
     let existingLinkTags: string[] = [];
     let existingMetaTag = "";
     let existingRecurring = false;
+    let existingChecked = false;
+    let existingCheckedMonthsTag = "";
 
     const hasLinksUpdate = updates.productUrls !== undefined || updates.productUrl !== undefined;
 
@@ -737,7 +782,9 @@ export async function updateSupabaseTransaction(userId: string, id: string, upda
       updates.note === undefined ||
       updates.imageUrl === undefined ||
       !hasLinksUpdate ||
-      updates.isRecurring === undefined
+      updates.isRecurring === undefined ||
+      updates.isChecked === undefined ||
+      updates.checkedMonths === undefined
     ) {
       try {
         const { data: existingRow } = await supabase
@@ -756,16 +803,21 @@ export async function updateSupabaseTransaction(userId: string, id: string, upda
         const metaMatch = oldNote.match(/\[meta:[^\]]+\]/i);
         if (metaMatch) existingMetaTag = metaMatch[0];
         existingRecurring = /\[recorrente\]/i.test(oldNote);
+        existingChecked = /\[checked\]/i.test(oldNote);
+        const cmMatch = oldNote.match(/\[checked_months:[^\]]+\]/i);
+        if (cmMatch) existingCheckedMonthsTag = cmMatch[0];
       } catch {
         // ignore
       }
     }
 
-    // Clean old [img:...], [link:...], and [recorrente] tags from baseNote
+    // Clean old [img:...], [link:...], [recorrente], [checked], [checked_months:...] tags from baseNote
     let cleaned = baseNote
       .replace(/\[img:[^\]]+\]\s*/gi, "")
       .replace(/\[link:[^\]]+\]\s*/gi, "")
       .replace(/\[recorrente\]\s*/gi, "")
+      .replace(/\[checked\]\s*/gi, "")
+      .replace(/\[checked_months:[^\]]+\]\s*/gi, "")
       .trim();
 
     // Preserve [meta:...] if it was on oldNote and missing in updates.note
@@ -782,6 +834,26 @@ export async function updateSupabaseTransaction(userId: string, id: string, upda
 
     if (shouldBeRecurring) {
       cleaned = cleaned ? `[recorrente] ${cleaned}` : "[recorrente]";
+    }
+
+    const shouldBeChecked =
+      updates.isChecked !== undefined ? !!updates.isChecked : existingChecked;
+    if (shouldBeChecked) {
+      cleaned = cleaned ? `[checked] ${cleaned}` : "[checked]";
+    }
+
+    if (updates.checkedMonths !== undefined) {
+      const validMonths = Array.isArray(updates.checkedMonths)
+        ? Array.from(
+            new Set(updates.checkedMonths.filter((m) => typeof m === "string" && /^[0-9]{4}-[0-9]{2}$/.test(m)))
+          ).sort()
+        : [];
+      if (validMonths.length > 0) {
+        const cmTag = `[checked_months:${validMonths.join(",")}]`;
+        cleaned = cleaned ? `${cmTag} ${cleaned}` : cmTag;
+      }
+    } else if (existingCheckedMonthsTag) {
+      cleaned = cleaned ? `${existingCheckedMonthsTag} ${cleaned}` : existingCheckedMonthsTag;
     }
 
     if (hasLinksUpdate) {
@@ -1032,5 +1104,54 @@ export async function saveUserIncomeConfig(
     );
   }
 }
+
+export async function getUserChecklistConfig(): Promise<ChecklistConfig | null> {
+  try {
+    const { data } = await supabase.auth.getUser();
+    if (data?.user?.user_metadata?.checklist_config) {
+      return sanitizeChecklistConfig(data.user.user_metadata.checklist_config);
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export async function saveUserChecklistConfig(config: ChecklistConfig): Promise<void> {
+  try {
+    await supabase.auth.updateUser({
+      data: {
+        checklist_config: sanitizeChecklistConfig(config),
+      },
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function getUserAccentColors(): Promise<AccentColorsConfig | null> {
+  try {
+    const { data } = await supabase.auth.getUser();
+    if (data?.user?.user_metadata?.accent_colors) {
+      return sanitizeAccentColors(data.user.user_metadata.accent_colors);
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export async function saveUserAccentColors(config: AccentColorsConfig): Promise<void> {
+  try {
+    await supabase.auth.updateUser({
+      data: {
+        accent_colors: sanitizeAccentColors(config),
+      },
+    });
+  } catch {
+    // ignore
+  }
+}
+
 
 

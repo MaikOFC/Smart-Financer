@@ -39,7 +39,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import { IncomeConfig, Transaction } from "./types";
+import { AccentColorsConfig, ChecklistConfig, IncomeConfig, Transaction } from "./types";
 import { INITIAL_TRANSACTIONS, INITIAL_BUDGETS } from "./initialData";
 import { processImportFile } from "./utils/fileParser";
 import MetricCards from "./components/MetricCards";
@@ -66,6 +66,17 @@ import {
   getNextMonths,
   sanitizeIncomeConfig,
 } from "./utils/incomeUtils";
+import {
+  getStoredChecklistConfig,
+  saveStoredChecklistConfig,
+  sanitizeChecklistConfig,
+} from "./utils/checklistUtils";
+import {
+  applyAccentColors,
+  getStoredAccentColors,
+  saveStoredAccentColors,
+  sanitizeAccentColors,
+} from "./utils/accentColors";
 import { isUserAdmin, ADMIN_EMAIL, ADMIN_USERNAME } from "./lib/admin";
 import { ThemeMode, getStoredThemeMode, saveThemeMode, applyTheme } from "./lib/theme";
 import { applyAppFont, getStoredFontKey } from "./lib/fontManager";
@@ -90,6 +101,10 @@ import {
   getSupabaseCategories,
   addSupabaseCategory,
   deleteSupabaseCategory,
+  getUserChecklistConfig,
+  saveUserChecklistConfig,
+  getUserAccentColors,
+  saveUserAccentColors,
 } from "./lib/supabaseService";
 import { supabase } from "./lib/supabase";
 
@@ -243,13 +258,24 @@ export default function App() {
   // Modo de Aparência e Tema: "system" (Padrão do Celular), "dark" (Escuro) ou "light" (Claro)
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredThemeMode());
 
+  // Cores de destaque personalizáveis (Gastos e Metas & Planejamento)
+  const [accentColors, setAccentColors] = useState<AccentColorsConfig>(() =>
+    getStoredAccentColors(user?.id)
+  );
+
   useEffect(() => {
-    applyTheme(themeMode);
+    setAccentColors(getStoredAccentColors(user?.id));
+  }, [user?.id]);
+
+  useEffect(() => {
+    const resolved = applyTheme(themeMode);
+    applyAccentColors(accentColors, resolved);
 
     if (themeMode === "system" && typeof window !== "undefined" && window.matchMedia) {
       const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
       const handleMediaChange = () => {
-        applyTheme("system");
+        const nextResolved = applyTheme("system");
+        applyAccentColors(accentColors, nextResolved);
       };
 
       if (mediaQuery.addEventListener) {
@@ -260,11 +286,40 @@ export default function App() {
         return () => (mediaQuery as any).removeListener(handleMediaChange);
       }
     }
-  }, [themeMode]);
+  }, [themeMode, accentColors]);
 
   const handleSetThemeMode = (mode: ThemeMode) => {
     setThemeMode(mode);
-    saveThemeMode(mode);
+    const resolved = saveThemeMode(mode);
+    applyAccentColors(accentColors, resolved);
+  };
+
+  // Modo Checklist (Gastos do Mês e Metas & Planejamento)
+  const [checklistConfig, setChecklistConfig] = useState<ChecklistConfig>(() =>
+    getStoredChecklistConfig(user?.id)
+  );
+
+  useEffect(() => {
+    setChecklistConfig(getStoredChecklistConfig(user?.id));
+  }, [user?.id]);
+
+  const handleUpdateChecklistConfig = (next: ChecklistConfig) => {
+    const sanitized = sanitizeChecklistConfig(next);
+    setChecklistConfig(sanitized);
+    saveStoredChecklistConfig(sanitized, user?.id);
+    if (supabaseActive && !isDemoUser) {
+      saveUserChecklistConfig(sanitized);
+    }
+  };
+
+  const handleUpdateAccentColors = (next: AccentColorsConfig) => {
+    const sanitized = sanitizeAccentColors(next);
+    setAccentColors(sanitized);
+    saveStoredAccentColors(sanitized, user?.id);
+    applyAccentColors(sanitized);
+    if (supabaseActive && !isDemoUser) {
+      saveUserAccentColors(sanitized);
+    }
   };
 
   // Verificação de Atualização em Segundo Plano (OTA)
@@ -613,10 +668,21 @@ export default function App() {
           const cList = await getSupabaseCategories(activeUid);
           const sal = await getUserDefaultSalary(activeUid);
           const loadedIncomeConfig = await getUserIncomeConfig(activeUid, sal);
+          const loadedChecklistConfig = await getUserChecklistConfig();
+          const loadedAccentColors = await getUserAccentColors();
           if (sal) {
             setDefaultSalary(sal);
           }
           setIncomeConfig(loadedIncomeConfig);
+          if (loadedChecklistConfig) {
+            setChecklistConfig(loadedChecklistConfig);
+            saveStoredChecklistConfig(loadedChecklistConfig, activeUid);
+          }
+          if (loadedAccentColors) {
+            setAccentColors(loadedAccentColors);
+            saveStoredAccentColors(loadedAccentColors, activeUid);
+            applyAccentColors(loadedAccentColors);
+          }
           loadedTransactions = tList;
           setTransactions(tList);
           setBudgets(bMap);
@@ -1977,6 +2043,7 @@ export default function App() {
                         selectedMonth={selectedMonth}
                         categories={categories}
                         onSelectMonth={(m) => changeMonth(m)}
+                        checklistConfig={checklistConfig}
                       />
                     )}
 
@@ -1987,6 +2054,7 @@ export default function App() {
                       selectedMonth={selectedMonth}
                       defaultSalary={defaultSalary}
                       incomeConfig={incomeConfig}
+                      accentColors={accentColors}
                     />
                   </div>
                 </motion.div>
@@ -2043,6 +2111,8 @@ export default function App() {
           transactionsCount={transactions.length}
           budgetsCount={Object.keys(budgets).length}
           modalMode={adminModalMode}
+          checklistConfig={checklistConfig}
+          onUpdateChecklistConfig={handleUpdateChecklistConfig}
         />
 
         {/* MODAL DE BOAS-VINDAS / ONBOARDING APÓS REGISTRO */}
@@ -2085,6 +2155,10 @@ export default function App() {
           onSetThemeMode={handleSetThemeMode}
           onDirectImportFile={handleDirectFileImport}
           onOpenTestFeatures={() => setIsTestFeaturesOpen(true)}
+          checklistConfig={checklistConfig}
+          onUpdateChecklistConfig={handleUpdateChecklistConfig}
+          accentColors={accentColors}
+          onUpdateAccentColors={handleUpdateAccentColors}
         />
 
         {/* MODAL DE FUNÇÕES DE TESTE (FONTE OUTFIT VS JAKARTA & MODO DE VISUALIZAÇÃO) */}
@@ -2111,6 +2185,7 @@ export default function App() {
           onDeleteTransaction={handleDeleteTransaction}
           onDeduplicateSection={handleDeduplicateSection}
           defaultSalary={defaultSalary}
+          checklistConfig={checklistConfig}
         />
 
         {/* CONSULTOR DE IA FINANCEIRO (BOTÃO EXPANSÍVEL NO PRÓPRIO BLOCO) */}
@@ -2290,6 +2365,7 @@ export default function App() {
             onPrevMonth={handlePrevMonth}
             onNextMonth={handleNextMonth}
             slideDirection={slideDirection}
+            checklistConfig={checklistConfig}
             isModalBlocked={
               isAddModalOpen ||
               isAdminModalOpen ||

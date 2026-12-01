@@ -398,7 +398,7 @@ export default function MetricCards({
           </motion.div>
         )}
 
-        {/* Card 2: Despesas do Mês (Vermelho) */}
+        {/* Card 2: Despesas do Mês (Cor personalizável) */}
         {expandedTab === "expenses" ? (
           <div aria-hidden="true" className="min-h-[118px] sm:min-h-[132px] rounded-3xl invisible pointer-events-none" />
         ) : (
@@ -410,15 +410,25 @@ export default function MetricCards({
             onClick={() => {
               if (onOpenExpensesModal) onOpenExpensesModal();
             }}
-            className="bg-[#0b0f17] border border-rose-500/20 hover:border-rose-500/45 p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
+            className="bento-card-expenses bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
             title="Clique para ver os gastos do mês"
           >
-            <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-rose-400/45 to-transparent pointer-events-none" />
+            <div
+              className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
+              style={{
+                background: "linear-gradient(90deg, transparent, rgba(var(--accent-expenses-rgb), 0.5), transparent)",
+              }}
+            />
             <div className="flex items-center justify-between mb-3">
               <span className="text-[11px] font-bold text-slate-400 font-sans">Despesas do Mês</span>
               <div
-                style={{ willChange: "transform, opacity" }}
-                className="w-8 h-8 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+                style={{
+                  willChange: "transform, opacity",
+                  backgroundColor: "var(--accent-expenses-bg-soft)",
+                  borderColor: "var(--accent-expenses-border)",
+                  color: "var(--accent-expenses-text)",
+                }}
+                className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
               >
                 <TrendingDown className="w-4 h-4 stroke-[2.2]" />
               </div>
@@ -434,7 +444,7 @@ export default function MetricCards({
                   {isPrivate ? "••••••" : formatCurrency(safeLeft)}
                 </span>
               </div>
-              <p className="text-[10px] text-slate-500 mt-1 flex items-center gap-1 group-hover:text-rose-400 transition-colors font-medium">
+              <p className="bento-sub-expenses text-[10px] text-slate-500 mt-1 flex items-center gap-1 transition-colors font-medium">
                 {safeInstallments > 0 ? (
                   <span className="truncate">
                     R$ {formatCurrency(safeDirect)} contas + R$ {formatCurrency(safeInstallments)} parcelas
@@ -492,7 +502,7 @@ export default function MetricCards({
           </motion.div>
         )}
 
-        {/* Card 4: Metas & Reservas (Ciano) */}
+        {/* Card 4: Metas & Reservas (Cor personalizável) */}
         {expandedTab === "planning" ? (
           <div aria-hidden="true" className="min-h-[118px] sm:min-h-[132px] rounded-3xl invisible pointer-events-none" />
         ) : (
@@ -504,15 +514,25 @@ export default function MetricCards({
             onClick={() => {
               if (onOpenPlanningModal) onOpenPlanningModal("planning");
             }}
-            className="bg-[#0b0f17] border border-cyan-500/20 hover:border-cyan-400/45 p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
+            className="bento-card-planning bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
             title="Clique para ver suas metas e planejamento futuro"
           >
-            <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-cyan-400/45 to-transparent pointer-events-none" />
+            <div
+              className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
+              style={{
+                background: "linear-gradient(90deg, transparent, rgba(var(--accent-planning-rgb), 0.5), transparent)",
+              }}
+            />
             <div className="flex items-center justify-between mb-3">
               <span className="text-[11px] font-bold text-slate-400 font-sans">Metas & Reservas</span>
               <div
-                style={{ willChange: "transform, opacity" }}
-                className="w-8 h-8 rounded-xl bg-cyan-500/10 border border-cyan-500/25 text-cyan-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+                style={{
+                  willChange: "transform, opacity",
+                  backgroundColor: "var(--accent-planning-bg-soft)",
+                  borderColor: "var(--accent-planning-border)",
+                  color: "var(--accent-planning-text)",
+                }}
+                className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
               >
                 <Target className="w-4 h-4 stroke-[2.2]" />
               </div>
@@ -521,14 +541,15 @@ export default function MetricCards({
               <div className="flex items-baseline gap-1">
                 <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
                 <span
-                  className={`text-base sm:text-xl font-black font-mono tracking-tight text-cyan-300 tabular-nums truncate ${
-                    isPrivate ? "opacity-50 select-none" : ""
+                  style={isPrivate ? undefined : { color: "var(--accent-planning-text)" }}
+                  className={`text-base sm:text-xl font-black font-mono tracking-tight tabular-nums truncate ${
+                    isPrivate ? "opacity-50 select-none text-white" : ""
                   }`}
                 >
                   {isPrivate ? "••••••" : formatCurrency(safeRight)}
                 </span>
               </div>
-              <p className="text-[10px] text-slate-500 mt-1 flex items-center gap-1 group-hover:text-cyan-300 transition-colors font-medium">
+              <p className="bento-sub-planning text-[10px] text-slate-500 mt-1 flex items-center gap-1 transition-colors font-medium">
                 <span>Projeções futuras</span>
                 <ChevronRight className="w-2.5 h-2.5 inline opacity-70" />
               </p>

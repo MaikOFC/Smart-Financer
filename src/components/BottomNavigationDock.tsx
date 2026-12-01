@@ -75,18 +75,34 @@ export default function BottomNavigationDock({
               type="button"
               onClick={() => onTabChange("expenses")}
               title={`Despesas (${expensesCount})`}
-              className={`flex items-center justify-center py-2.5 px-2 rounded-2xl transition-colors duration-150 cursor-pointer ${
+              style={
                 activeTab === "expenses"
-                  ? "bg-rose-500/15 border border-rose-500/40 text-rose-300 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 border border-transparent"
+                  ? {
+                      backgroundColor: "var(--accent-expenses-bg-soft)",
+                      borderColor: "var(--accent-expenses-border-strong)",
+                      color: "var(--accent-expenses-text)",
+                    }
+                  : undefined
+              }
+              className={`flex items-center justify-center py-2.5 px-2 rounded-2xl transition-colors duration-150 cursor-pointer border ${
+                activeTab === "expenses"
+                  ? "shadow-sm"
+                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 border-transparent"
               }`}
             >
               <div
-                style={{ willChange: "transform" }}
-                className={`p-2 rounded-xl transition-transform duration-150 ${
+                style={
                   activeTab === "expenses"
-                    ? "bg-rose-500 text-white scale-110 shadow-md shadow-rose-500/25"
-                    : "text-slate-400"
+                    ? {
+                        willChange: "transform",
+                        backgroundColor: "var(--accent-expenses)",
+                        color: "var(--accent-expenses-contrast)",
+                        boxShadow: "0 4px 12px rgba(var(--accent-expenses-rgb), 0.3)",
+                      }
+                    : { willChange: "transform" }
+                }
+                className={`p-2 rounded-xl transition-transform duration-150 ${
+                  activeTab === "expenses" ? "scale-110" : "text-slate-400"
                 }`}
               >
                 <TrendingDown className="w-5 h-5 stroke-[2.5]" />
@@ -99,18 +115,34 @@ export default function BottomNavigationDock({
               type="button"
               onClick={() => onTabChange("planning")}
               title={`Metas (${planningCount})`}
-              className={`flex items-center justify-center py-2.5 px-2 rounded-2xl transition-colors duration-150 cursor-pointer ${
+              style={
                 activeTab === "planning"
-                  ? "bg-teal-500/15 border border-teal-500/40 text-teal-300 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 border border-transparent"
+                  ? {
+                      backgroundColor: "var(--accent-planning-bg-soft)",
+                      borderColor: "var(--accent-planning-border-strong)",
+                      color: "var(--accent-planning-text)",
+                    }
+                  : undefined
+              }
+              className={`flex items-center justify-center py-2.5 px-2 rounded-2xl transition-colors duration-150 cursor-pointer border ${
+                activeTab === "planning"
+                  ? "shadow-sm"
+                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 border-transparent"
               }`}
             >
               <div
-                style={{ willChange: "transform" }}
-                className={`p-2 rounded-xl transition-transform duration-150 ${
+                style={
                   activeTab === "planning"
-                    ? "bg-teal-500 text-white scale-110 shadow-md shadow-teal-500/25"
-                    : "text-slate-400"
+                    ? {
+                        willChange: "transform",
+                        backgroundColor: "var(--accent-planning)",
+                        color: "var(--accent-planning-contrast)",
+                        boxShadow: "0 4px 12px rgba(var(--accent-planning-rgb), 0.3)",
+                      }
+                    : { willChange: "transform" }
+                }
+                className={`p-2 rounded-xl transition-transform duration-150 ${
+                  activeTab === "planning" ? "scale-110" : "text-slate-400"
                 }`}
               >
                 <Target className="w-5 h-5 stroke-[2.5]" />

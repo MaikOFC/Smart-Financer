@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { Transaction } from "../types";
+import { ChecklistConfig, Transaction } from "../types";
 import {
   Plus,
   Trash2,
@@ -20,6 +20,7 @@ import TransactionDetailModal from "./TransactionDetailModal";
 import ProductLinksQuickAction from "./ProductLinksQuickAction";
 import AnimatedNumber from "./AnimatedNumber";
 import { getTransactionProductUrls } from "../utils/urlUtils";
+import { getToggleCheckedUpdates, isTransactionChecked } from "../utils/checklistUtils";
 import {
   getMonthlyInstallmentsTotal,
   isInstallmentActiveInMonth,
@@ -37,6 +38,7 @@ interface TransactionTableProps {
   selectedMonth: string; // YYYY-MM
   categories?: string[];
   onSelectMonth?: (month: string) => void;
+  checklistConfig?: ChecklistConfig;
 }
 
 export default function TransactionTable({
@@ -48,6 +50,7 @@ export default function TransactionTable({
   selectedMonth,
   categories,
   onSelectMonth,
+  checklistConfig = { expenses: false, planning: false },
 }: TransactionTableProps) {
   // Local state for editing rows
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -299,13 +302,20 @@ export default function TransactionTable({
         <div>
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-base font-bold text-white">Despesas Mensais</h3>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-base font-bold text-white">Despesas Mensais</h3>
+                {checklistConfig.expenses && leftTransactions.length > 0 && (
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    {leftTransactions.filter((item) => isTransactionChecked(item, selectedMonth)).length}/{leftTransactions.length} pagos
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-400">Contas regulares e de consumo do mês</p>
             </div>
             <button
               id="btn-add-left"
               onClick={() => onAddTransaction("left")}
-              className="flex items-center gap-1.5 text-xs font-bold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 px-3 py-1.5 rounded-xl border border-indigo-500/15 transition-all"
+              className="btn-accent-expenses-soft flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Adicionar
             </button>
@@ -449,7 +459,37 @@ export default function TransactionTable({
                             </div>
                           ) : (
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-semibold text-slate-100 group-hover:text-white transition-colors">{t.description}</span>
+                              {checklistConfig.expenses && (() => {
+                                const checked = isTransactionChecked(t, selectedMonth);
+                                return (
+                                  <button
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={checked}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onUpdateTransaction(t.id, getToggleCheckedUpdates(t, selectedMonth));
+                                    }}
+                                    className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+                                      checked
+                                        ? "bg-emerald-500 border-emerald-400 text-slate-950"
+                                        : "bg-slate-950 border-slate-700 hover:border-slate-500 text-transparent"
+                                    }`}
+                                    title={checked ? "Desmarcar despesa" : "Marcar despesa como paga"}
+                                  >
+                                    <Check className="w-3 h-3 stroke-[3]" />
+                                  </button>
+                                );
+                              })()}
+                              <span
+                                className={`font-semibold transition-colors ${
+                                  checklistConfig.expenses && isTransactionChecked(t, selectedMonth)
+                                    ? "line-through text-slate-500"
+                                    : "text-slate-100 group-hover:text-white"
+                                }`}
+                              >
+                                {t.description}
+                              </span>
                             </div>
                           )}
                         </td>
@@ -488,7 +528,10 @@ export default function TransactionTable({
                               />
                             </div>
                           ) : (
-                            <span className={`text-xs sm:text-xs font-black font-mono ${t.isDiscount ? "text-emerald-400" : "text-rose-400"}`}>
+                            <span
+                              style={t.isDiscount ? undefined : { color: "var(--accent-expenses-text)" }}
+                              className={`text-xs sm:text-xs font-black font-mono ${t.isDiscount ? "text-emerald-400" : ""}`}
+                            >
                               {t.isDiscount ? "+ " : ""}
                               R$ {(typeof t.amount === "number" && !isNaN(t.amount) ? t.amount : 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
@@ -594,7 +637,14 @@ export default function TransactionTable({
               </p>
             )}
           </div>
-          <div className="bg-rose-500/10 text-rose-400 border border-rose-500/20 px-4 py-2 rounded-2xl text-base font-black font-mono">
+          <div
+            style={{
+              backgroundColor: "var(--accent-expenses-bg-soft)",
+              color: "var(--accent-expenses-text)",
+              borderColor: "var(--accent-expenses-border)",
+            }}
+            className="border px-4 py-2 rounded-2xl text-base font-black font-mono"
+          >
             R$ <AnimatedNumber value={totalMonthlyExpenses} duration={1000} />
           </div>
         </div>
@@ -608,6 +658,18 @@ export default function TransactionTable({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-base font-bold text-white">Planejamento & Compras Futuras</h3>
+                {checklistConfig.planning && rightTransactions.length > 0 && (
+                  <span
+                    style={{
+                      backgroundColor: "var(--accent-planning-bg-soft)",
+                      color: "var(--accent-planning-text)",
+                      borderColor: "var(--accent-planning-border)",
+                    }}
+                    className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border"
+                  >
+                    {rightTransactions.filter((item) => isTransactionChecked(item, selectedMonth)).length}/{rightTransactions.length} concluídos
+                  </span>
+                )}
                 {rightDuplicatesInfo.duplicateNames.size > 0 && (
                   <div className="flex items-center gap-1.5">
                     <span
@@ -637,7 +699,7 @@ export default function TransactionTable({
             <button
               id="btn-add-right"
               onClick={() => onAddTransaction("right")}
-              className="flex items-center gap-1.5 text-xs font-bold bg-teal-500/10 hover:bg-teal-500/20 text-teal-400 px-3.5 py-2 rounded-xl border border-teal-500/20 transition-all self-start sm:self-auto cursor-pointer"
+              className="btn-accent-planning-soft flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl border transition-all self-start sm:self-auto cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Adicionar
             </button>
@@ -786,6 +848,37 @@ export default function TransactionTable({
                             </div>
                           ) : (
                             <div className="flex items-center gap-2.5">
+                              {checklistConfig.planning && (() => {
+                                const checked = isTransactionChecked(t, selectedMonth);
+                                return (
+                                  <button
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={checked}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onUpdateTransaction(t.id, getToggleCheckedUpdates(t, selectedMonth));
+                                    }}
+                                    style={
+                                      checked
+                                        ? {
+                                            backgroundColor: "var(--accent-planning)",
+                                            borderColor: "var(--accent-planning-border-strong)",
+                                            color: "var(--accent-planning-contrast)",
+                                          }
+                                        : undefined
+                                    }
+                                    className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+                                      checked
+                                        ? ""
+                                        : "bg-slate-950 border-slate-700 hover:border-slate-500 text-transparent"
+                                    }`}
+                                    title={checked ? "Desmarcar item" : "Marcar item como concluído"}
+                                  >
+                                    <Check className="w-3 h-3 stroke-[3]" />
+                                  </button>
+                                );
+                              })()}
                               {t.imageUrl && (
                                 <img
                                   src={t.imageUrl}
@@ -795,7 +888,15 @@ export default function TransactionTable({
                                   loading="lazy"
                                 />
                               )}
-                              <span className="font-semibold text-white group-hover:text-teal-300 transition-colors">{t.description}</span>
+                              <span
+                                className={`font-semibold transition-colors ${
+                                  checklistConfig.planning && isTransactionChecked(t, selectedMonth)
+                                    ? "line-through text-slate-500"
+                                    : "text-white row-title-planning"
+                                }`}
+                              >
+                                {t.description}
+                              </span>
                               {isDuplicate && (
                                 <span
                                   className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 uppercase tracking-tight"
@@ -821,7 +922,10 @@ export default function TransactionTable({
                               />
                             </div>
                           ) : (
-                            <span className={hasSpecialLabel ? "text-slate-500 italic font-normal" : "text-teal-400 font-mono font-black"}>
+                            <span
+                              style={hasSpecialLabel ? undefined : { color: "var(--accent-planning-text)" }}
+                              className={hasSpecialLabel ? "text-slate-500 italic font-normal" : "font-mono font-black"}
+                            >
                               {hasSpecialLabel
                                 ? "—"
                                 : `R$ ${(typeof t.amount === "number" && !isNaN(t.amount) ? t.amount : 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
@@ -841,7 +945,14 @@ export default function TransactionTable({
                             />
                           ) : (
                             t.note && (
-                              <span className="text-[10px] bg-teal-500/10 text-teal-400 border border-teal-500/20 px-2 py-0.5 rounded font-mono font-bold uppercase">
+                              <span
+                                style={{
+                                  backgroundColor: "var(--accent-planning-bg-soft)",
+                                  borderColor: "var(--accent-planning-border)",
+                                  color: "var(--accent-planning-text)",
+                                }}
+                                className="text-[10px] border px-2 py-0.5 rounded font-mono font-bold uppercase"
+                              >
                                 {t.note}
                               </span>
                             )
@@ -923,7 +1034,14 @@ export default function TransactionTable({
             <span className="font-bold text-slate-400 text-xs uppercase tracking-wider">Total Planejado:</span>
             <span className="text-[10px] text-slate-500 font-medium font-sans">Valor meramente informativo (não diminui o saldo do mês)</span>
           </div>
-          <div className="bg-slate-950/55 text-teal-400 border border-slate-800 px-4 py-2 rounded-2xl text-base font-black font-mono">
+          <div
+            style={{
+              backgroundColor: "var(--accent-planning-bg-soft)",
+              color: "var(--accent-planning-text)",
+              borderColor: "var(--accent-planning-border)",
+            }}
+            className="border px-4 py-2 rounded-2xl text-base font-black font-mono"
+          >
             R$ <AnimatedNumber value={rightTotal} duration={1000} />
           </div>
         </div>

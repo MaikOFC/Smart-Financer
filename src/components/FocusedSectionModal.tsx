@@ -18,12 +18,13 @@ import {
   ArrowLeft,
   Target,
 } from "lucide-react";
-import { Transaction } from "../types";
+import { ChecklistConfig, Transaction } from "../types";
 import TransactionDetailModal from "./TransactionDetailModal";
 import ProductLinksQuickAction from "./ProductLinksQuickAction";
 import AnimatedNumber from "./AnimatedNumber";
 import { useModalBackHandler } from "../hooks/useBackNavigation";
 import { getTransactionProductUrls } from "../utils/urlUtils";
+import { getToggleCheckedUpdates, isTransactionChecked } from "../utils/checklistUtils";
 import {
   getMonthlyInstallmentsTotal,
   getActiveInstallmentsForMonth,
@@ -45,6 +46,7 @@ interface FocusedSectionModalProps {
   onDeleteTransaction: (id: string) => void;
   onDeduplicateSection?: (section: "left" | "right" | "bottom_left") => void;
   defaultSalary?: number;
+  checklistConfig?: ChecklistConfig;
 }
 
 const TABS: Array<"expenses" | "planning" | "installments"> = ["expenses", "planning", "installments"];
@@ -60,6 +62,7 @@ export default function FocusedSectionModal({
   onUpdateTransaction,
   onDeleteTransaction,
   onDeduplicateSection,
+  checklistConfig = { expenses: false, planning: false },
 }: FocusedSectionModalProps) {
   const [activeTab, setActiveTab] = useState<"expenses" | "planning" | "installments">(initialSectionType);
   const [selectedTransactionForDetail, setSelectedTransactionForDetail] = useState<Transaction | null>(null);
@@ -240,9 +243,7 @@ export default function FocusedSectionModal({
                   );
                 }}
                 className={`mt-4 inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl border cursor-pointer transition-all ${
-                  type === "planning"
-                    ? "text-teal-400 hover:text-teal-300 bg-teal-500/10 border-teal-500/25 hover:bg-teal-500/20"
-                    : "text-rose-400 hover:text-rose-300 bg-rose-500/10 border-rose-500/25 hover:bg-rose-500/20"
+                  type === "planning" ? "btn-accent-planning-soft" : "btn-accent-expenses-soft"
                 }`}
               >
                 <Plus className="w-4 h-4" /> Adicionar Primeiro Item
@@ -257,11 +258,15 @@ export default function FocusedSectionModal({
           const meta = isInst ? getInstallmentMeta(t) : null;
           const isFinished = isInst && remainingCount === 0;
           const remainingBalance = t.amount * remainingCount;
+          const isChecklistActive =
+            (type === "expenses" && Boolean(checklistConfig?.expenses)) ||
+            (type === "planning" && Boolean(checklistConfig?.planning));
+          const itemChecked = isChecklistActive && isTransactionChecked(t, selectedMonth);
 
           const accentStripeClass = t.isDiscount
             ? "bg-emerald-500"
             : type === "planning"
-            ? "bg-teal-500/50 group-hover:bg-teal-500"
+            ? "stripe-accent-planning"
             : t.isOrangeHighlight
             ? "bg-amber-500"
             : isInst && type === "expenses"
@@ -272,7 +277,7 @@ export default function FocusedSectionModal({
             ? isFinished
               ? "bg-slate-600"
               : "bg-purple-500/50 group-hover:bg-purple-500"
-            : "bg-rose-500/50 group-hover:bg-rose-500";
+            : "stripe-accent-expenses";
 
           const rowTintClass = t.isDiscount
             ? "bg-emerald-500/5"
@@ -292,9 +297,41 @@ export default function FocusedSectionModal({
             <div
               key={t.id}
               onClick={() => setSelectedTransactionForDetail(t)}
-              className={`relative p-3.5 sm:p-4 pl-4 sm:pl-5 border-b border-slate-800/80 last:border-b-0 flex items-center justify-between gap-3 hover:bg-slate-800/50 active:bg-slate-800/70 transition-colors cursor-pointer group ${rowTintClass}`}
+              className={`relative p-3.5 sm:p-4 pl-4 sm:pl-5 border-b border-slate-800/80 last:border-b-0 flex items-center justify-between gap-3 hover:bg-slate-800/50 active:bg-slate-800/70 transition-colors cursor-pointer group ${rowTintClass} ${
+                itemChecked ? "opacity-65" : ""
+              }`}
             >
               <span aria-hidden="true" className={`absolute left-0 inset-y-0 w-1 transition-colors pointer-events-none ${accentStripeClass}`} />
+              {isChecklistActive && (
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={itemChecked}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onUpdateTransaction(t.id, getToggleCheckedUpdates(t, selectedMonth));
+                  }}
+                  style={
+                    itemChecked && type === "planning"
+                      ? {
+                          backgroundColor: "var(--accent-planning)",
+                          borderColor: "var(--accent-planning-border-strong)",
+                          color: "var(--accent-planning-contrast)",
+                        }
+                      : undefined
+                  }
+                  className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+                    itemChecked
+                      ? type === "planning"
+                        ? ""
+                        : "bg-emerald-500 border-emerald-400 text-slate-950"
+                      : "bg-slate-950 border-slate-700 hover:border-slate-500 text-transparent"
+                  }`}
+                  title={itemChecked ? "Desmarcar item" : "Marcar como concluído"}
+                >
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                </button>
+              )}
               {/* Miniatura à esquerda do título para Planejamento & Metas */}
               {type === "planning" && (
                 t.imageUrl ? (
@@ -306,7 +343,14 @@ export default function FocusedSectionModal({
                     loading="lazy"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded-xl bg-teal-500/10 border border-teal-500/20 text-teal-400 flex items-center justify-center shrink-0 self-center">
+                  <div
+                    style={{
+                      backgroundColor: "var(--accent-planning-bg-soft)",
+                      borderColor: "var(--accent-planning-border)",
+                      color: "var(--accent-planning-text)",
+                    }}
+                    className="w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 self-center"
+                  >
                     <Target className="w-5 h-5" />
                   </div>
                 )
@@ -314,25 +358,36 @@ export default function FocusedSectionModal({
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`text-sm font-bold text-white transition-colors ${
-                    t.isDiscount
-                      ? "group-hover:text-emerald-300"
-                      : type === "planning"
-                      ? "group-hover:text-teal-400"
-                      : t.isOrangeHighlight
-                      ? "group-hover:text-amber-300"
-                      : isInst && type === "expenses"
-                      ? "group-hover:text-purple-400"
-                      : t.isRecurring && type === "expenses"
-                      ? "group-hover:text-sky-300"
-                      : type === "installments"
-                      ? "group-hover:text-purple-400"
-                      : "group-hover:text-rose-400"
+                  <span className={`text-sm font-bold transition-colors ${
+                    itemChecked
+                      ? "line-through text-slate-400"
+                      : `text-white ${
+                          t.isDiscount
+                            ? "group-hover:text-emerald-300"
+                            : type === "planning"
+                            ? "row-title-planning"
+                            : t.isOrangeHighlight
+                            ? "group-hover:text-amber-300"
+                            : isInst && type === "expenses"
+                            ? "group-hover:text-purple-400"
+                            : t.isRecurring && type === "expenses"
+                            ? "group-hover:text-sky-300"
+                            : type === "installments"
+                            ? "group-hover:text-purple-400"
+                            : "row-title-expenses"
+                        }`
                   }`}>
                     {t.description}
                   </span>
                   {type === "planning" && stripMetaFromNote(t.note) && (
-                    <span className="text-[10px] bg-teal-500/15 text-teal-300 border border-teal-500/30 px-2 py-0.5 rounded-md font-mono">
+                    <span
+                      style={{
+                        backgroundColor: "var(--accent-planning-bg-soft)",
+                        borderColor: "var(--accent-planning-border)",
+                        color: "var(--accent-planning-text)",
+                      }}
+                      className="text-[10px] border px-2 py-0.5 rounded-md font-mono"
+                    >
                       {stripMetaFromNote(t.note)}
                     </span>
                   )}
@@ -364,16 +419,23 @@ export default function FocusedSectionModal({
               <div className="text-right flex items-center gap-3 sm:gap-4">
                 <div>
                   <div
+                    style={
+                      type === "planning"
+                        ? { color: "var(--accent-planning-text)" }
+                        : !t.isDiscount && !(t.isOrangeHighlight && type === "expenses") && !(isInst && type === "expenses")
+                        ? { color: "var(--accent-expenses-text)" }
+                        : undefined
+                    }
                     className={`text-sm sm:text-base font-black font-mono ${
                       t.isDiscount
                         ? "text-emerald-400"
                         : t.isOrangeHighlight && type === "expenses"
                         ? "text-amber-300"
                         : type === "planning"
-                        ? "text-teal-400"
+                        ? ""
                         : isInst && type === "expenses"
                         ? "text-purple-300"
-                        : "text-rose-400"
+                        : ""
                     }`}
                   >
                     {t.isDiscount ? "+ " : ""}
@@ -461,20 +523,29 @@ export default function FocusedSectionModal({
               <button
                 onClick={onClose}
                 className={`p-2 sm:hidden rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
-                  activeTab === "planning"
-                    ? "bg-teal-500/10 hover:bg-teal-500/20 text-teal-400 border-teal-500/30"
-                    : "bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border-rose-500/30"
+                  activeTab === "planning" ? "btn-accent-planning-soft" : "btn-accent-expenses-soft"
                 }`}
                 title="Voltar ao Painel"
               >
                 <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
               </button>
 
-              <div className={`hidden sm:flex p-3 rounded-2xl border ${
-                activeTab === "planning"
-                  ? "bg-teal-500/10 text-teal-400 border-teal-500/20"
-                  : "bg-rose-500/10 text-rose-400 border-rose-500/20"
-              }`}>
+              <div
+                style={
+                  activeTab === "planning"
+                    ? {
+                        backgroundColor: "var(--accent-planning-bg-soft)",
+                        borderColor: "var(--accent-planning-border)",
+                        color: "var(--accent-planning-text)",
+                      }
+                    : {
+                        backgroundColor: "var(--accent-expenses-bg-soft)",
+                        borderColor: "var(--accent-expenses-border)",
+                        color: "var(--accent-expenses-text)",
+                      }
+                }
+                className="hidden sm:flex p-3 rounded-2xl border"
+              >
                 {activeTab === "expenses" ? (
                   <TrendingDown className="w-6 h-6" />
                 ) : activeTab === "planning" ? (
@@ -502,11 +573,22 @@ export default function FocusedSectionModal({
             </div>
 
             <div className="flex items-center gap-2">
-              <span className={`sm:hidden text-xs font-mono font-bold px-2.5 py-1 rounded-lg border ${
-                activeTab === "planning"
-                  ? "bg-teal-500/10 text-teal-400 border-teal-500/30"
-                  : "bg-rose-500/10 text-rose-400 border-rose-500/30"
-              }`}>
+              <span
+                style={
+                  activeTab === "planning"
+                    ? {
+                        backgroundColor: "var(--accent-planning-bg-soft)",
+                        borderColor: "var(--accent-planning-border)",
+                        color: "var(--accent-planning-text)",
+                      }
+                    : {
+                        backgroundColor: "var(--accent-expenses-bg-soft)",
+                        borderColor: "var(--accent-expenses-border)",
+                        color: "var(--accent-expenses-text)",
+                      }
+                }
+                className="sm:hidden text-xs font-mono font-bold px-2.5 py-1 rounded-lg border"
+              >
                 R${" "}
                 <AnimatedNumber
                   value={
@@ -532,9 +614,7 @@ export default function FocusedSectionModal({
                   );
                 }}
                 className={`hidden sm:flex items-center gap-1.5 text-xs font-bold px-3 sm:px-4 py-2 rounded-xl border transition-all cursor-pointer shadow-sm ${
-                  activeTab === "planning"
-                    ? "bg-teal-500/15 hover:bg-teal-500/25 active:bg-teal-500/30 text-teal-400 border-teal-500/30"
-                    : "bg-rose-500/15 hover:bg-rose-500/25 active:bg-rose-500/30 text-rose-400 border-rose-500/30"
+                  activeTab === "planning" ? "btn-accent-planning-soft" : "btn-accent-expenses-soft"
                 }`}
               >
                 <Plus className="w-4 h-4" />
@@ -556,10 +636,19 @@ export default function FocusedSectionModal({
             <div className="flex items-center gap-1.5 p-1 bg-slate-900 rounded-2xl border border-slate-800">
               <button
                 onClick={() => setActiveTab("expenses")}
-                className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
+                style={
                   activeTab === "expenses"
-                    ? "bg-rose-500/20 text-rose-300 border border-rose-500/30 shadow-sm"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? {
+                        backgroundColor: "var(--accent-expenses-bg-soft)",
+                        borderColor: "var(--accent-expenses-border)",
+                        color: "var(--accent-expenses-text)",
+                      }
+                    : undefined
+                }
+                className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 border ${
+                  activeTab === "expenses"
+                    ? "shadow-sm"
+                    : "text-slate-400 hover:text-slate-200 border-transparent"
                 }`}
               >
                 <TrendingDown className="w-3.5 h-3.5" />
@@ -568,10 +657,19 @@ export default function FocusedSectionModal({
 
               <button
                 onClick={() => setActiveTab("planning")}
-                className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
+                style={
                   activeTab === "planning"
-                    ? "bg-teal-500/20 text-teal-300 border border-teal-500/30 shadow-sm"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? {
+                        backgroundColor: "var(--accent-planning-bg-soft)",
+                        borderColor: "var(--accent-planning-border)",
+                        color: "var(--accent-planning-text)",
+                      }
+                    : undefined
+                }
+                className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 border ${
+                  activeTab === "planning"
+                    ? "shadow-sm"
+                    : "text-slate-400 hover:text-slate-200 border-transparent"
                 }`}
               >
                 <TrendingUp className="w-3.5 h-3.5" />
@@ -582,7 +680,7 @@ export default function FocusedSectionModal({
                 onClick={() => setActiveTab("installments")}
                 className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "installments"
-                    ? "bg-rose-500/20 text-rose-300 border border-rose-500/30 shadow-sm"
+                    ? "bg-purple-500/20 text-purple-300 border border-purple-500/30 shadow-sm"
                     : "text-slate-400 hover:text-slate-200"
                 }`}
               >
@@ -594,11 +692,20 @@ export default function FocusedSectionModal({
             {/* Total Indicator Desktop */}
             <div className="flex items-center gap-2">
               <span className="text-xs text-slate-400 font-medium">Total:</span>
-              <span className={`text-sm font-mono font-black px-3 py-1 bg-slate-900 border rounded-xl ${
-                activeTab === "planning"
-                  ? "text-teal-400 border-teal-500/30"
-                  : "text-rose-400 border-rose-500/30"
-              }`}>
+              <span
+                style={
+                  activeTab === "planning"
+                    ? {
+                        color: "var(--accent-planning-text)",
+                        borderColor: "var(--accent-planning-border)",
+                      }
+                    : {
+                        color: "var(--accent-expenses-text)",
+                        borderColor: "var(--accent-expenses-border)",
+                      }
+                }
+                className="text-sm font-mono font-black px-3 py-1 bg-slate-900 border rounded-xl"
+              >
                 R${" "}
                 <AnimatedNumber
                   value={
@@ -725,11 +832,20 @@ export default function FocusedSectionModal({
                   : "bottom_left"
               );
             }}
-            className={`sm:hidden fixed bottom-[max(5rem,calc(env(safe-area-inset-bottom,0px)+4.5rem))] right-4 z-30 w-13 h-13 rounded-2xl active:scale-90 font-black shadow-lg flex items-center justify-center transition-transform cursor-pointer ${
+            style={
               activeTab === "planning"
-                ? "bg-teal-500 hover:bg-teal-400 text-white shadow-teal-500/30"
-                : "bg-rose-500 hover:bg-rose-400 text-white shadow-rose-500/30"
-            }`}
+                ? {
+                    backgroundColor: "var(--accent-planning)",
+                    color: "var(--accent-planning-contrast)",
+                    boxShadow: "0 10px 25px rgba(var(--accent-planning-rgb), 0.3)",
+                  }
+                : {
+                    backgroundColor: "var(--accent-expenses)",
+                    color: "var(--accent-expenses-contrast)",
+                    boxShadow: "0 10px 25px rgba(var(--accent-expenses-rgb), 0.3)",
+                  }
+            }
+            className="sm:hidden fixed bottom-[max(5rem,calc(env(safe-area-inset-bottom,0px)+4.5rem))] right-4 z-30 w-13 h-13 rounded-2xl active:scale-90 font-black shadow-lg flex items-center justify-center transition-transform cursor-pointer"
             title="Adicionar novo item"
           >
             <Plus className="w-6 h-6 stroke-[3]" />
@@ -741,17 +857,25 @@ export default function FocusedSectionModal({
             <button
               id="nav-tab-expenses"
               onClick={() => setActiveTab("expenses")}
+              style={activeTab === "expenses" ? { color: "var(--accent-expenses-text)" } : undefined}
               className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-2xl transition-all cursor-pointer ${
                 activeTab === "expenses"
-                  ? "text-rose-400 font-bold"
+                  ? "font-bold"
                   : "text-slate-400 hover:text-slate-300 font-medium"
               }`}
             >
               <div
-                className={`px-4 py-1 rounded-full flex items-center justify-center transition-all ${
+                style={
                   activeTab === "expenses"
-                    ? "border border-rose-500/30 bg-rose-500/15 text-rose-400 shadow-sm"
-                    : "border border-transparent"
+                    ? {
+                        backgroundColor: "var(--accent-expenses-bg-soft)",
+                        borderColor: "var(--accent-expenses-border)",
+                        color: "var(--accent-expenses-text)",
+                      }
+                    : undefined
+                }
+                className={`px-4 py-1 rounded-full flex items-center justify-center transition-all border ${
+                  activeTab === "expenses" ? "shadow-sm" : "border-transparent"
                 }`}
               >
                 <TrendingDown className="w-5 h-5" />
@@ -766,17 +890,25 @@ export default function FocusedSectionModal({
             <button
               id="nav-tab-planning"
               onClick={() => setActiveTab("planning")}
+              style={activeTab === "planning" ? { color: "var(--accent-planning-text)" } : undefined}
               className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-2xl transition-all cursor-pointer ${
                 activeTab === "planning"
-                  ? "text-teal-400 font-bold"
+                  ? "font-bold"
                   : "text-slate-400 hover:text-slate-300 font-medium"
               }`}
             >
               <div
-                className={`px-4 py-1 rounded-full flex items-center justify-center transition-all ${
+                style={
                   activeTab === "planning"
-                    ? "border border-teal-500/30 bg-teal-500/15 text-teal-400 shadow-sm"
-                    : "border border-transparent"
+                    ? {
+                        backgroundColor: "var(--accent-planning-bg-soft)",
+                        borderColor: "var(--accent-planning-border)",
+                        color: "var(--accent-planning-text)",
+                      }
+                    : undefined
+                }
+                className={`px-4 py-1 rounded-full flex items-center justify-center transition-all border ${
+                  activeTab === "planning" ? "shadow-sm" : "border-transparent"
                 }`}
               >
                 <TrendingUp className="w-5 h-5" />
