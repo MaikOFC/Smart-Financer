@@ -2287,6 +2287,17 @@ export default function App() {
             onDeleteTransaction={handleDeleteTransaction}
             onDeduplicateSection={handleDeduplicateSection}
             defaultSalary={defaultSalary}
+            onPrevMonth={handlePrevMonth}
+            onNextMonth={handleNextMonth}
+            slideDirection={slideDirection}
+            isModalBlocked={
+              isAddModalOpen ||
+              isAdminModalOpen ||
+              isWelcomeModalOpen ||
+              isUserMenuOpen ||
+              isTestFeaturesOpen ||
+              isSharedModalOpen
+            }
           />
         )}
 

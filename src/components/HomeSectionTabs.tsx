@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { motion } from "motion/react";
+import React, { useState, useRef } from "react";
+import { motion, AnimatePresence, useMotionValue, animate } from "motion/react";
 import {
   TrendingDown,
   TrendingUp,
@@ -13,6 +13,7 @@ import {
   Calendar,
   Tag,
   DollarSign,
+  ChevronLeft,
   ChevronRight,
   ArrowLeft,
   Layers,
@@ -48,6 +49,10 @@ interface HomeSectionTabsProps {
   onDeduplicateSection?: (section: "left" | "right" | "bottom_left") => void;
   defaultSalary?: number;
   onBackToHome?: () => void;
+  onPrevMonth?: () => void;
+  onNextMonth?: () => void;
+  slideDirection?: number;
+  isModalBlocked?: boolean;
 }
 
 export default function HomeSectionTabs({
@@ -60,9 +65,103 @@ export default function HomeSectionTabs({
   onUpdateTransaction,
   onDeleteTransaction,
   onBackToHome,
+  onPrevMonth,
+  onNextMonth,
+  slideDirection = 1,
+  isModalBlocked = false,
 }: HomeSectionTabsProps) {
   const [selectedTransactionForDetail, setSelectedTransactionForDetail] = useState<Transaction | null>(null);
   const monthLabel = formatMonthLabel(selectedMonth);
+  const isMonthSwipeEnabled =
+    (activeTab === "expenses" || activeTab === "installments") &&
+    Boolean(onPrevMonth && onNextMonth);
+
+  const touchStartXRef = useRef<number | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const touchStartTimeRef = useRef<number>(0);
+  const lockedSwipeAxisRef = useRef<"x" | "y" | null>(null);
+  const dragX = useMotionValue(0);
+
+  const resetTouchTracking = (animateBack = true) => {
+    touchStartXRef.current = null;
+    touchStartYRef.current = null;
+    lockedSwipeAxisRef.current = null;
+    if (animateBack) {
+      animate(dragX, 0, { duration: 0.16, ease: "easeOut" });
+    } else {
+      dragX.set(0);
+    }
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (!isMonthSwipeEnabled || selectedTransactionForDetail || isModalBlocked) return;
+    if (e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, textarea, select")) return;
+
+    touchStartXRef.current = e.touches[0].clientX;
+    touchStartYRef.current = e.touches[0].clientY;
+    touchStartTimeRef.current = Date.now();
+    lockedSwipeAxisRef.current = null;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (touchStartXRef.current === null || touchStartYRef.current === null) return;
+    if (!isMonthSwipeEnabled || selectedTransactionForDetail || isModalBlocked) return;
+    if (e.touches.length !== 1) return;
+
+    const dx = e.touches[0].clientX - touchStartXRef.current;
+    const dy = e.touches[0].clientY - touchStartYRef.current;
+
+    if (lockedSwipeAxisRef.current === null) {
+      if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+        lockedSwipeAxisRef.current =
+          Math.abs(dx) > Math.abs(dy) * 1.05 ? "x" : "y";
+      }
+    }
+
+    if (lockedSwipeAxisRef.current === "x") {
+      const clamped = Math.max(-88, Math.min(88, dx * 0.42));
+      dragX.set(clamped);
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartXRef.current === null || touchStartYRef.current === null) return;
+    const endX = e.changedTouches[0].clientX;
+    const endY = e.changedTouches[0].clientY;
+    const diffX = endX - touchStartXRef.current;
+    const diffY = endY - touchStartYRef.current;
+    const timeElapsed = Date.now() - touchStartTimeRef.current;
+    const lockedAxis = lockedSwipeAxisRef.current;
+
+    const isHorizontalDominant =
+      lockedAxis === "x" || Math.abs(diffX) > Math.abs(diffY) * 1.1;
+    const isSignificantDistance = Math.abs(diffX) > 36;
+
+    if (
+      isMonthSwipeEnabled &&
+      !selectedTransactionForDetail &&
+      !isModalBlocked &&
+      isHorizontalDominant &&
+      isSignificantDistance &&
+      timeElapsed < 900
+    ) {
+      resetTouchTracking(false);
+      if (diffX > 0) {
+        onPrevMonth?.();
+      } else {
+        onNextMonth?.();
+      }
+      return;
+    }
+
+    resetTouchTracking(true);
+  };
+
+  const handleTouchCancel = () => {
+    resetTouchTracking(true);
+  };
 
   const isLeftSec = (sec: string) => sec === "left" || sec === "esquerda" || sec === "despesas";
   const isRightSec = (sec: string) => sec === "right" || sec === "direito" || sec === "direita" || sec === "planejamento" || sec === "metas";
@@ -190,8 +289,14 @@ export default function HomeSectionTabs({
         id="home-section-viewer"
         layoutId={`bento-card-${activeTab}`}
         transition={sharedLayoutTransition}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
         style={{ borderRadius: 0, willChange: "transform, opacity" }}
-        className="fixed inset-0 z-[35] bg-slate-950 overflow-y-auto overscroll-contain pb-32 sm:pb-36"
+        className={`fixed inset-0 z-[35] bg-slate-950 overflow-y-auto overflow-x-hidden overscroll-x-none overscroll-contain pb-32 sm:pb-36 ${
+          isMonthSwipeEnabled ? "touch-pan-y" : ""
+        }`}
       >
         {/* Hairline superior e glow leve mantendo a cor de destaque do card */}
         <div
@@ -239,9 +344,35 @@ export default function HomeSectionTabs({
                   {activeTab === "planning" && "Metas & Reservas"}
                   {activeTab === "installments" && "Parcelas Ativas"}
                 </h2>
-                <p className="text-xs text-slate-400 font-medium truncate">
-                  {monthLabel}
-                </p>
+                {isMonthSwipeEnabled ? (
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <button
+                      type="button"
+                      onClick={onPrevMonth}
+                      className="p-0.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                      title="Mês anterior"
+                      aria-label="Mês anterior"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <p className="text-xs text-slate-300 font-semibold truncate">
+                      {monthLabel}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onNextMonth}
+                      className="p-0.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                      title="Próximo mês"
+                      aria-label="Próximo mês"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 font-medium truncate">
+                    {monthLabel}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -271,6 +402,31 @@ export default function HomeSectionTabs({
           </div>
 
           <div key={activeTab} className="tela-nova space-y-5">
+            <motion.div style={{ x: isMonthSwipeEnabled ? dragX : 0 }}>
+              <AnimatePresence mode="wait" custom={slideDirection} initial={false}>
+                <motion.div
+                  key={`${activeTab}-${selectedMonth}`}
+                  custom={slideDirection}
+                  variants={{
+                    enter: (dir: number) => ({
+                      x: dir > 0 ? 36 : -36,
+                      opacity: 0,
+                    }),
+                    center: {
+                      x: 0,
+                      opacity: 1,
+                    },
+                    exit: (dir: number) => ({
+                      x: dir > 0 ? -36 : 36,
+                      opacity: 0,
+                    }),
+                  }}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  transition={{ duration: 0.18, ease: [0.25, 1, 0.5, 1] }}
+                  className="space-y-5"
+                >
             {/* LISTAGEM DOS ITENS COM CASCATA SUAVE (.item) */}
             {currentList.length === 0 ? (
               <div
@@ -537,6 +693,9 @@ export default function HomeSectionTabs({
                 </div>
               </div>
             )}
+                </motion.div>
+              </AnimatePresence>
+            </motion.div>
           </div>
         </div>
       </motion.section>
