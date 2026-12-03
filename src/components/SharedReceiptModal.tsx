@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   X,
@@ -25,7 +25,7 @@ interface SharedReceiptModalProps {
   payload: SharedPayloadItem | null;
   isOpen: boolean;
   onClose: () => void;
-  onAddTransaction: (transaction: Omit<Transaction, "id">) => void;
+  onAddTransaction: (transaction: Omit<Transaction, "id">) => Promise<void> | void;
   selectedMonth: string; // YYYY-MM
   categories?: string[];
 }
@@ -61,6 +61,8 @@ export default function SharedReceiptModal({
   const [installmentCount, setInstallmentCount] = useState<number>(3);
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const savingLockRef = useRef(false);
 
   useModalBackHandler(isOpen, onClose, "shared_receipt_modal");
 
@@ -121,6 +123,8 @@ export default function SharedReceiptModal({
   if (!isOpen || !payload) return null;
 
   const handleSave = async () => {
+    if (loading || isSaving || savingLockRef.current) return;
+
     const parsedAmount = parseFloat(amountStr.replace(",", ".")) || 0;
     if (parsedAmount <= 0) {
       setError("Por favor, informe um valor válido maior que zero.");
@@ -132,30 +136,41 @@ export default function SharedReceiptModal({
       return;
     }
 
-    let finalNote = note.trim();
-    if (isInstallment && installmentCount > 1) {
-      const startM = date.substring(0, 7) || selectedMonth;
-      finalNote = `${finalNote} [meta:start=${startM},total=${installmentCount}]`.trim();
+    savingLockRef.current = true;
+    setIsSaving(true);
+    setError(null);
+
+    try {
+      let finalNote = note.trim();
+      if (isInstallment && installmentCount > 1) {
+        const startM = date.substring(0, 7) || selectedMonth;
+        finalNote = `${finalNote} [meta:start=${startM},total=${installmentCount}]`.trim();
+      }
+
+      const newTx: Omit<Transaction, "id"> = {
+        description: description.trim(),
+        amount: parsedAmount,
+        date: date || new Date().toISOString().split("T")[0],
+        category: category || "Outros",
+        type: "expense",
+        tableSection: isInstallment ? "bottom_left" : section,
+        note: finalNote || undefined,
+      };
+
+      await onAddTransaction(newTx);
+
+      // Deletar do IndexedDB
+      if (payload.id) {
+        await deleteSharedPayload(payload.id);
+      }
+
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || "Erro ao salvar lançamento. Tente novamente.");
+    } finally {
+      savingLockRef.current = false;
+      setIsSaving(false);
     }
-
-    const newTx: Omit<Transaction, "id"> = {
-      description: description.trim(),
-      amount: parsedAmount,
-      date: date || new Date().toISOString().split("T")[0],
-      category: category || "Outros",
-      type: "expense",
-      tableSection: isInstallment ? "bottom_left" : section,
-      note: finalNote || undefined,
-    };
-
-    onAddTransaction(newTx);
-
-    // Deletar do IndexedDB
-    if (payload.id) {
-      await deleteSharedPayload(payload.id);
-    }
-
-    onClose();
   };
 
   const handleDiscard = async () => {
@@ -379,11 +394,11 @@ export default function SharedReceiptModal({
             <button
               type="button"
               onClick={handleSave}
-              disabled={loading}
+              disabled={loading || isSaving}
               className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-purple-600/20 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
             >
-              <CheckCircle className="w-4 h-4" />
-              <span>Salvar nos Gastos</span>
+              {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+              <span>{isSaving ? "Salvando..." : "Salvar nos Gastos"}</span>
             </button>
           </div>
         </motion.div>

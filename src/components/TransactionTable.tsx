@@ -212,6 +212,12 @@ export default function TransactionTable({
         list.sort((a, b) => a.amount - b.amount);
         break;
       default:
+        list.sort((a, b) => {
+          const aRec = isLeftSec(a.tableSection) && !!a.isRecurring && !a.isDiscount;
+          const bRec = isLeftSec(b.tableSection) && !!b.isRecurring && !b.isDiscount;
+          if (aRec !== bRec) return aRec ? -1 : 1;
+          return 0;
+        });
         break;
     }
     return list;
@@ -422,12 +428,21 @@ export default function TransactionTable({
                       : t.isRecurring && !t.isDiscount
                       ? "bg-sky-500/[0.03] hover:bg-sky-500/[0.08] border-l-4 border-sky-500/60 text-slate-200"
                       : t.isDiscount
-                      ? "bg-emerald-500/5 hover:bg-emerald-500/10 text-emerald-300 border-l-4 border-emerald-500"
+                      ? "hover:bg-slate-800/30 border-l-4"
                       : "hover:bg-slate-800/30 border-l-4 border-transparent text-slate-300";
 
                     return (
                       <tr
                         key={t.id}
+                        style={
+                          t.isDiscount && !isInst && !t.isOrangeHighlight
+                            ? {
+                                backgroundColor: "rgba(var(--accent-income-rgb), 0.05)",
+                                borderLeftColor: "var(--accent-income)",
+                                color: "var(--accent-income-text)",
+                              }
+                            : undefined
+                        }
                         onClick={() => {
                           if (!isEditing) {
                             setSelectedTransactionForDetail(t);
@@ -529,8 +544,12 @@ export default function TransactionTable({
                             </div>
                           ) : (
                             <span
-                              style={t.isDiscount ? undefined : { color: "var(--accent-expenses-text)" }}
-                              className={`text-xs sm:text-xs font-black font-mono ${t.isDiscount ? "text-emerald-400" : ""}`}
+                              style={{
+                                color: t.isDiscount
+                                  ? "var(--accent-income-text)"
+                                  : "var(--accent-expenses-text)",
+                              }}
+                              className="text-xs sm:text-xs font-black font-mono"
                             >
                               {t.isDiscount ? "+ " : ""}
                               R$ {(typeof t.amount === "number" && !isNaN(t.amount) ? t.amount : 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -632,7 +651,7 @@ export default function TransactionTable({
               </p>
             )}
             {directGainsTotal > 0 && (
-              <p className="text-[11px] text-emerald-400 font-semibold font-sans">
+              <p style={{ color: "var(--accent-income-text)" }} className="text-[11px] font-semibold font-sans">
                 + R$ {(directGainsTotal || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} em ganhos extras no mês
               </p>
             )}

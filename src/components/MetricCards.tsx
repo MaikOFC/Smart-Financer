@@ -204,7 +204,7 @@ export default function MetricCards({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/50 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/50 text-xs font-semibold transition-all cursor-pointer shadow-sm active:scale-95"
               title="Configurar Receita do Mês (Mensalista ou Horista)"
             >
-              <Edit3 className="w-3.5 h-3.5 text-emerald-400" />
+              <Edit3 className="w-3.5 h-3.5" style={{ color: "var(--accent-income-text)" }} />
               <span className="text-[11px]">Ajustar</span>
             </button>
           </div>
@@ -336,7 +336,7 @@ export default function MetricCards({
           Layout limpo, acabamento obsidiana com acentos semânticos sofisticados.
          ========================================================================= */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* Card 1: Receitas Totais (Verde) */}
+        {/* Card 1: Receitas Totais (Cor personalizável) */}
         {expandedTab === "income" ? (
           <div aria-hidden="true" className="min-h-[118px] sm:min-h-[132px] rounded-3xl invisible pointer-events-none" />
         ) : (
@@ -353,15 +353,25 @@ export default function MetricCards({
                 setIsEditingBudget(true);
               }
             }}
-            className="bg-[#0b0f17] border border-emerald-500/20 hover:border-emerald-500/45 p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
+            className="bento-card-income bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
             title="Clique para abrir a aba de Receita (Mensalista ou Horista)"
           >
-            <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-emerald-400/45 to-transparent pointer-events-none" />
+            <div
+              className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
+              style={{
+                background: "linear-gradient(90deg, transparent, rgba(var(--accent-income-rgb), 0.5), transparent)",
+              }}
+            />
             <div className="flex items-center justify-between mb-3">
               <span className="text-[11px] font-bold text-slate-400 font-sans">Receitas</span>
               <div
-                style={{ willChange: "transform, opacity" }}
-                className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+                style={{
+                  willChange: "transform, opacity",
+                  backgroundColor: "var(--accent-income-bg-soft)",
+                  borderColor: "var(--accent-income-border)",
+                  color: "var(--accent-income-text)",
+                }}
+                className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
               >
                 <TrendingUp className="w-4 h-4 stroke-[2.2]" />
               </div>
@@ -377,9 +387,9 @@ export default function MetricCards({
                   {isPrivate ? "••••••" : formatCurrency(safeTotalIncomes)}
                 </span>
               </div>
-              <p className="text-[10px] text-slate-500 mt-1 flex items-center gap-1 group-hover:text-emerald-400 transition-colors font-medium">
+              <p className="bento-sub-income text-[10px] text-slate-500 mt-1 flex items-center gap-1 transition-colors font-medium">
                 {safeGains > 0 ? (
-                  <span className="text-emerald-400 font-semibold truncate">
+                  <span style={{ color: "var(--accent-income-text)" }} className="font-semibold truncate">
                     {incomeConfig?.mode === "hourly" ? "Horista" : "Base"} + R$ {formatCurrency(safeGains)} extras
                   </span>
                 ) : incomeConfig?.mode === "hourly" ? (

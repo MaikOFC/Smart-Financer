@@ -209,16 +209,18 @@ export default function HomeSectionTabs({
   }, 0);
 
   // Ordenação da aba de Despesas do Mês:
-  // 1º: Gastos marcados com destaque
-  // 2º: Gastos do mês (contas/despesas diretas)
-  // 3º: Parcelas ativas
-  // 4º: Ganhos extras
+  // 1º: Gastos recorrentes (todo mês)
+  // 2º: Gastos marcados com destaque
+  // 3º: Gastos do mês (contas/despesas diretas)
+  // 4º: Parcelas ativas
+  // 5º: Ganhos extras
   const getExpenseTier = (t: Transaction) => {
-    if (t.isDiscount) return 4;
-    if (t.isOrangeHighlight) return 1;
+    if (t.isDiscount) return 5;
+    if (t.isRecurring && !isBottomSec(t.tableSection)) return 1;
+    if (t.isOrangeHighlight) return 2;
     const isInst = isBottomSec(t.tableSection);
-    if (!isInst) return 2;
-    return 3;
+    if (!isInst) return 3;
+    return 4;
   };
 
   const sortExpensesList = (rawList: Transaction[]) => {
@@ -227,6 +229,9 @@ export default function HomeSectionTabs({
       const tierB = getExpenseTier(b);
       if (tierA !== tierB) {
         return tierA - tierB;
+      }
+      if (tierA === 1 && !!a.isOrangeHighlight !== !!b.isOrangeHighlight) {
+        return a.isOrangeHighlight ? -1 : 1;
       }
       // Dentro de cada grupo: do maior valor para o menor
       if (b.amount !== a.amount) {
@@ -566,7 +571,7 @@ export default function HomeSectionTabs({
                   const itemChecked = isChecklistActive && isTransactionChecked(t, selectedMonth);
 
                   const accentStripeClass = t.isDiscount
-                    ? "bg-emerald-500"
+                    ? "stripe-accent-income"
                     : activeTab === "planning"
                     ? "stripe-accent-planning"
                     : t.isOrangeHighlight
@@ -582,7 +587,7 @@ export default function HomeSectionTabs({
                     : "stripe-accent-expenses";
 
                   const rowTintClass = t.isDiscount
-                    ? "bg-emerald-500/5"
+                    ? ""
                     : activeTab === "planning"
                     ? ""
                     : t.isOrangeHighlight
@@ -606,7 +611,12 @@ export default function HomeSectionTabs({
                   return (
                     <div
                       key={t.id}
-                      style={{ "--i": index } as React.CSSProperties}
+                      style={{
+                        "--i": index,
+                        ...(t.isDiscount
+                          ? { backgroundColor: "rgba(var(--accent-income-rgb), 0.05)" }
+                          : {}),
+                      } as React.CSSProperties}
                       onClick={() => setSelectedTransactionForDetail(t)}
                       className={`item relative p-3.5 sm:p-4 pl-4 sm:pl-5 border-b border-slate-800/80 last:border-b-0 flex items-center justify-between gap-3 hover:bg-slate-800/50 active:bg-slate-800/70 transition-colors cursor-pointer group ${rowTintClass} ${
                         itemChecked ? "opacity-65" : ""
@@ -679,7 +689,7 @@ export default function HomeSectionTabs({
                                 ? "line-through text-slate-400"
                                 : `text-white ${
                                     t.isDiscount
-                                      ? "group-hover:text-emerald-300"
+                                      ? "row-title-income"
                                       : activeTab === "planning"
                                       ? "row-title-planning"
                                       : t.isOrangeHighlight
@@ -755,7 +765,9 @@ export default function HomeSectionTabs({
                         <div>
                           <div
                             style={
-                              usePlanningPriceColor
+                              t.isDiscount
+                                ? { color: "var(--accent-income-text)" }
+                                : usePlanningPriceColor
                                 ? { color: "var(--accent-planning-text)" }
                                 : useExpensePriceColor
                                 ? { color: "var(--accent-expenses-text)" }
@@ -763,7 +775,7 @@ export default function HomeSectionTabs({
                             }
                             className={`text-sm sm:text-base font-black font-mono tabular-nums ${
                               t.isDiscount
-                                ? "text-emerald-400"
+                                ? ""
                                 : t.isOrangeHighlight && activeTab === "expenses"
                                 ? "text-amber-300"
                                 : activeTab === "planning"

@@ -1,6 +1,7 @@
 import { AccentColorsConfig } from "../types";
 
 export const DEFAULT_ACCENT_COLORS: AccentColorsConfig = {
+  income: "#10b981", // Esmeralda (padrão Ganhos & Receitas)
   expenses: "#f43f5e", // Rosa Coral (padrão Despesas)
   planning: "#06b6d4", // Ciano (padrão Metas & Planejamento)
 };
@@ -49,6 +50,7 @@ export function normalizeHexColor(value: unknown, fallback: string): string {
 
 export function sanitizeAccentColors(raw: any): AccentColorsConfig {
   return {
+    income: normalizeHexColor(raw?.income, DEFAULT_ACCENT_COLORS.income),
     expenses: normalizeHexColor(raw?.expenses, DEFAULT_ACCENT_COLORS.expenses),
     planning: normalizeHexColor(raw?.planning, DEFAULT_ACCENT_COLORS.planning),
   };
@@ -158,7 +160,8 @@ export function applyAccentColors(
   const isLight = theme === "light";
   const sanitized = sanitizeAccentColors(config);
 
-  const entries: Array<["expenses" | "planning", string]> = [
+  const entries: Array<["income" | "expenses" | "planning", string]> = [
+    ["income", sanitized.income],
     ["expenses", sanitized.expenses],
     ["planning", sanitized.planning],
   ];

@@ -52,6 +52,7 @@ export default function FinanceCharts({
   incomeConfig,
   accentColors = DEFAULT_ACCENT_COLORS,
 }: FinanceChartsProps) {
+  const incomeHex = accentColors?.income || DEFAULT_ACCENT_COLORS.income;
   const expensesHex = accentColors?.expenses || DEFAULT_ACCENT_COLORS.expenses;
   const expensesActiveHex = mixHex(expensesHex, "#ffffff", 0.2);
   const [activeTab, setActiveTab] = useState<"overview" | "categories" | "history">("overview");
@@ -453,7 +454,7 @@ export default function FinanceCharts({
 
           <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-800/60 text-[11px] text-slate-400">
             <span>Receitas Base:</span>
-            <span className="text-slate-300">{formatCurrency(data.orcamento)}</span>
+            <span className="font-bold" style={{ color: "var(--accent-income-text)" }}>{formatCurrency(data.orcamento)}</span>
           </div>
         </div>
       );
@@ -672,10 +673,10 @@ export default function FinanceCharts({
                   {/* Card: Receita Base */}
                   <div className="p-3 rounded-2xl bg-slate-950/40 border border-slate-800/60 flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0" />
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: incomeHex }} />
                       <span className="text-slate-400">Receitas Base (Orçamento)</span>
                     </div>
-                    <span className="font-bold font-mono text-slate-200">
+                    <span className="font-bold font-mono" style={{ color: "var(--accent-income-text)" }}>
                       {formatCurrency(safeOrcamento)}
                     </span>
                   </div>

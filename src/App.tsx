@@ -152,6 +152,11 @@ export default function App() {
 
   // Client states loaded from the database
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const transactionsRef = React.useRef<Transaction[]>(transactions);
+  transactionsRef.current = transactions;
+  const seededUsersRef = React.useRef<Set<string>>(new Set());
+  const pendingAddMapRef = React.useRef<Map<string, Promise<void>>>(new Map());
+  const recentAddTimestampRef = React.useRef<Map<string, number>>(new Map());
   const [budgets, setBudgets] = useState<Record<string, number>>({});
   const [categories, setCategories] = useState<string[]>([]);
   
@@ -494,11 +499,18 @@ export default function App() {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (session?.user) {
-        // Quando registrar ou logar, executa o seed se necessário para garantir tabelas preenchidas
-        try {
-          await seedUserIfNeeded(session.user.id);
-        } catch (e) {
-          console.error("Erro ao rodar seed pós alteração de auth:", e);
+        // Executa o seed apenas no login/inicialização (nunca em TOKEN_REFRESHED / USER_UPDATED)
+        if (
+          (event === "SIGNED_IN" || event === "INITIAL_SESSION") &&
+          !seededUsersRef.current.has(session.user.id)
+        ) {
+          seededUsersRef.current.add(session.user.id);
+          try {
+            await seedUserIfNeeded(session.user.id);
+          } catch (e) {
+            seededUsersRef.current.delete(session.user.id);
+            console.error("Erro ao rodar seed pós alteração de auth:", e);
+          }
         }
 
         const userObj = {
@@ -506,15 +518,23 @@ export default function App() {
           name: session.user.user_metadata?.name || session.user.email?.split("@")[0] || "Usuário",
           email: session.user.email || "",
         };
-        
+
         const currentToken = localStorage.getItem("finances_token");
         if (currentToken !== session.access_token) {
           localStorage.setItem("finances_token", session.access_token);
           localStorage.setItem("finances_user", JSON.stringify(userObj));
           setToken(session.access_token);
-          setUser(userObj);
+          setUser((prev) =>
+            prev &&
+            prev.id === userObj.id &&
+            prev.name === userObj.name &&
+            prev.email === userObj.email
+              ? prev
+              : userObj
+          );
         }
       } else if (event === "SIGNED_OUT") {
+        seededUsersRef.current.clear();
         localStorage.removeItem("finances_token");
         localStorage.removeItem("finances_user");
         setToken(null);
@@ -598,9 +618,14 @@ export default function App() {
     setIsUserMenuOpen(false);
   };
 
-  // Fetch transactions and budgets from server when token is active
+  const activeStorageMode = isDemoUser ? "demo" : supabaseActive ? "supabase" : "local";
+  const fetchIdentityKey =
+    token && user?.id ? `${user.id}:${activeStorageMode}:${supabaseActive ? "sb" : token}` : null;
+
+  // Fetch transactions and budgets from server when active user/session initializes
   useEffect(() => {
-    if (!token || !user) return;
+    if (!token || !user || !fetchIdentityKey) return;
+    let cancelled = false;
 
     const fetchData = async () => {
       setDataLoading(true);
@@ -726,7 +751,7 @@ export default function App() {
         }
 
         // Auto-select latest month with data if current selected month is empty
-        if (loadedTransactions.length > 0) {
+        if (!cancelled && loadedTransactions.length > 0) {
           setSelectedMonth((current) => {
             const hasInCurrent = loadedTransactions.some(
               (t) => t.date && t.date.startsWith(current)
@@ -744,15 +769,22 @@ export default function App() {
           });
         }
       } catch (err: any) {
+        if (cancelled) return;
         console.error("Erro ao buscar dados:", err);
         setFetchError(err.message || String(err));
       } finally {
-        setDataLoading(false);
+        if (!cancelled) {
+          setDataLoading(false);
+        }
       }
     };
 
     fetchData();
-  }, [token, user]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchIdentityKey]);
 
   // Handle active budget setting for the current selected month
   const activeBudget =
@@ -999,14 +1031,30 @@ export default function App() {
   const homePlanningCount = transactions.filter((t) => isRightSec(t.tableSection)).length;
   const homeInstallmentsCount = activeInstallmentsThisMonth.length;
 
-  // Add a new transaction (called from the AddTransactionModal)
+  const appendUniqueTransaction = (created: Transaction) => {
+    if (!transactionsRef.current.some((t) => t.id === created.id)) {
+      transactionsRef.current = [...transactionsRef.current, created];
+    }
+    setTransactions((prev) => {
+      if (prev.some((t) => t.id === created.id)) {
+        return prev;
+      }
+      const next = [...prev, created];
+      transactionsRef.current = next;
+      return next;
+    });
+  };
+
+  // Add a new transaction (called from the AddTransactionModal / SharedReceiptModal)
   const handleAddTransaction = async (newTransaction: Omit<Transaction, "id">) => {
     if (!token || !user) {
       throw new Error("Você precisa estar logado para adicionar um lançamento.");
     }
 
-    // Strict duplicate check to ensure no duplicates can be inserted
-    const isDup = transactions.some((t) => {
+    const latestTransactions = transactionsRef.current;
+
+    // Strict duplicate check against latest state ref to ensure no duplicates can be inserted
+    const isDup = latestTransactions.some((t) => {
       if (t.tableSection !== newTransaction.tableSection) return false;
       if (newTransaction.tableSection === "left") {
         // Recurring items are active in every month; normal items are checked against selectedMonth or existing recurring items
@@ -1022,46 +1070,80 @@ export default function App() {
       throw new Error(`O item "${newTransaction.description}" já existe nesta lista.`);
     }
 
-    try {
-      if (isDemoUser) {
-        const created: Transaction = {
-          ...newTransaction,
-          id: `demo-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        } as Transaction;
-        const updated = [...transactions, created];
-        setTransactions(updated);
-        localStorage.setItem("demo_transactions", JSON.stringify(updated));
-      } else if (supabaseActive) {
-        const created = await addSupabaseTransaction(user.id, newTransaction);
-        setTransactions((prev) => [...prev, created]);
-      } else {
-        const response = await fetch("/api/transactions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${token}`,
-          },
-          body: JSON.stringify(newTransaction),
-        });
-        if (response.status === 401) {
-          handleLogout();
-          throw new Error("Sua sessão expirou. Faça login novamente.");
-        }
-        const contentType = response.headers.get("content-type") || "";
-        if (!contentType.includes("application/json")) {
-          throw new Error("Servidor indisponível para gravação. Verifique a conexão com o banco de dados.");
-        }
-        const data = await response.json();
-        if (!response.ok || data.error) {
-          throw new Error(data.error || "Erro ao adicionar transação.");
-        }
-        setTransactions((prev) => [...prev, data.transaction]);
-      }
-    } catch (err: any) {
-      console.error("Erro ao adicionar transação:", err);
-      const msg = err?.message || "Erro ao se comunicar com o banco de dados.";
-      throw new Error(msg);
+    // In-flight & short-window idempotency guard to prevent double POST/INSERT during slow DB wakeups
+    const monthScope =
+      newTransaction.tableSection === "left" && !newTransaction.isRecurring
+        ? (newTransaction.date ? newTransaction.date.slice(0, 7) : selectedMonth)
+        : "global";
+    const submissionKey = [
+      user.id,
+      newTransaction.tableSection,
+      monthScope,
+      newTransaction.description.trim().toLowerCase(),
+      Number(newTransaction.amount || 0).toFixed(2),
+      newTransaction.date || "",
+    ].join("|");
+
+    const existingInFlight = pendingAddMapRef.current.get(submissionKey);
+    if (existingInFlight) {
+      console.warn("Envio duplicado em andamento coalescido:", newTransaction.description);
+      return existingInFlight;
     }
+
+    const lastCompletedAt = recentAddTimestampRef.current.get(submissionKey);
+    if (lastCompletedAt && Date.now() - lastCompletedAt < 5000) {
+      console.warn("Reenvio imediato bloqueado pela janela de idempotência:", newTransaction.description);
+      return;
+    }
+
+    const submitPromise = (async () => {
+      try {
+        if (isDemoUser) {
+          const created: Transaction = {
+            ...newTransaction,
+            id: `demo-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          } as Transaction;
+          appendUniqueTransaction(created);
+          localStorage.setItem("demo_transactions", JSON.stringify(transactionsRef.current));
+        } else if (supabaseActive) {
+          const created = await addSupabaseTransaction(user.id, newTransaction);
+          appendUniqueTransaction(created);
+        } else {
+          const response = await fetch("/api/transactions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${token}`,
+            },
+            body: JSON.stringify(newTransaction),
+          });
+          if (response.status === 401) {
+            handleLogout();
+            throw new Error("Sua sessão expirou. Faça login novamente.");
+          }
+          const contentType = response.headers.get("content-type") || "";
+          if (!contentType.includes("application/json")) {
+            throw new Error("Servidor indisponível para gravação. Verifique a conexão com o banco de dados.");
+          }
+          const data = await response.json();
+          if (!response.ok || data.error) {
+            throw new Error(data.error || "Erro ao adicionar transação.");
+          }
+          appendUniqueTransaction(data.transaction);
+        }
+
+        recentAddTimestampRef.current.set(submissionKey, Date.now());
+      } catch (err: any) {
+        console.error("Erro ao adicionar transação:", err);
+        const msg = err?.message || "Erro ao se comunicar com o banco de dados.";
+        throw new Error(msg);
+      } finally {
+        pendingAddMapRef.current.delete(submissionKey);
+      }
+    })();
+
+    pendingAddMapRef.current.set(submissionKey, submitPromise);
+    return submitPromise;
   };
 
   // Add a new category dynamically
@@ -1132,11 +1214,13 @@ export default function App() {
 
   // Delete transaction row
   const handleDeleteTransaction = async (id: string) => {
-    // Functional state update ensuring latest reference is saved to storage
-    let remaining: Transaction[] = [];
+    recentAddTimestampRef.current.clear();
+    const remaining = transactionsRef.current.filter((t) => t.id !== id);
+    transactionsRef.current = remaining;
     setTransactions((prev) => {
-      remaining = prev.filter((t) => t.id !== id);
-      return remaining;
+      const next = prev.filter((t) => t.id !== id);
+      transactionsRef.current = next;
+      return next;
     });
 
     if (!token || !user) return;
@@ -1189,10 +1273,12 @@ export default function App() {
 
     if (idsToDelete.length === 0) return;
 
+    recentAddTimestampRef.current.clear();
     const idsToDeleteSet = new Set(idsToDelete);
     const remainingTransactions = transactions.filter((t) => !idsToDeleteSet.has(t.id));
 
     // 1. Immediately update React state with non-duplicate transactions
+    transactionsRef.current = remainingTransactions;
     setTransactions(remainingTransactions);
 
     // 2. Persist definitively to storage/database so reloads stay clean
@@ -1252,12 +1338,21 @@ export default function App() {
           ...t,
           id: `demo-import-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 5)}`,
         })) as Transaction[];
-        const updated = [...transactions, ...createdList];
-        setTransactions(updated);
-        localStorage.setItem("demo_transactions", JSON.stringify(updated));
+        setTransactions((prev) => {
+          const existingIds = new Set(prev.map((p) => p.id));
+          const merged = [...prev, ...createdList.filter((c) => !existingIds.has(c.id))];
+          transactionsRef.current = merged;
+          localStorage.setItem("demo_transactions", JSON.stringify(merged));
+          return merged;
+        });
       } else if (supabaseActive) {
         const createdList = await addSupabaseTransactionsBatch(user.id, parsedImported);
-        setTransactions((prev) => [...prev, ...createdList]);
+        setTransactions((prev) => {
+          const existingIds = new Set(prev.map((p) => p.id));
+          const merged = [...prev, ...createdList.filter((c) => !existingIds.has(c.id))];
+          transactionsRef.current = merged;
+          return merged;
+        });
       } else {
         const response = await fetch("/api/transactions/batch", {
           method: "POST",
@@ -1271,7 +1366,13 @@ export default function App() {
         if (!response.ok || data.error) {
           throw new Error(data.error || "Erro ao importar transações.");
         }
-        setTransactions((prev) => [...prev, ...(data.transactions || [])]);
+        const batchList: Transaction[] = data.transactions || [];
+        setTransactions((prev) => {
+          const existingIds = new Set(prev.map((p) => p.id));
+          const merged = [...prev, ...batchList.filter((c) => !existingIds.has(c.id))];
+          transactionsRef.current = merged;
+          return merged;
+        });
       }
     } catch (err) {
       console.error(err);
@@ -2085,11 +2186,7 @@ export default function App() {
             setIsSharedModalOpen(false);
             setSharedPayload(null);
           }}
-          onAddTransaction={(tx) => {
-            handleAddTransaction(tx).catch((err) => {
-              console.error("Erro ao salvar comprovante:", err);
-            });
-          }}
+          onAddTransaction={(tx) => handleAddTransaction(tx)}
           selectedMonth={selectedMonth}
           categories={categories}
         />

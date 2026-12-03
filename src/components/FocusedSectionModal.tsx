@@ -196,18 +196,22 @@ export default function FocusedSectionModal({
       return [...list].sort((a, b) => a.amount - b.amount);
     }
 
-    // Padrão: Na aba de despesas, 1º destaques, 2º gastos do mês, 3º parcelas, 4º descontos/ganhos
+    // Padrão: Na aba de despesas, 1º recorrentes, 2º destaques, 3º gastos do mês, 4º parcelas, 5º descontos/ganhos
     if (tabType === "expenses") {
       return [...list].sort((a, b) => {
         const getTier = (item: Transaction) => {
-          if (item.isDiscount) return 4;
-          if (item.isOrangeHighlight) return 1;
-          if (!isBottomSec(item.tableSection)) return 2;
-          return 3;
+          if (item.isDiscount) return 5;
+          if (item.isRecurring && !isBottomSec(item.tableSection)) return 1;
+          if (item.isOrangeHighlight) return 2;
+          if (!isBottomSec(item.tableSection)) return 3;
+          return 4;
         };
         const tierA = getTier(a);
         const tierB = getTier(b);
         if (tierA !== tierB) return tierA - tierB;
+        if (tierA === 1 && !!a.isOrangeHighlight !== !!b.isOrangeHighlight) {
+          return a.isOrangeHighlight ? -1 : 1;
+        }
         return b.amount - a.amount;
       });
     }
@@ -264,7 +268,7 @@ export default function FocusedSectionModal({
           const itemChecked = isChecklistActive && isTransactionChecked(t, selectedMonth);
 
           const accentStripeClass = t.isDiscount
-            ? "bg-emerald-500"
+            ? "stripe-accent-income"
             : type === "planning"
             ? "stripe-accent-planning"
             : t.isOrangeHighlight
@@ -280,7 +284,7 @@ export default function FocusedSectionModal({
             : "stripe-accent-expenses";
 
           const rowTintClass = t.isDiscount
-            ? "bg-emerald-500/5"
+            ? ""
             : type === "planning"
             ? ""
             : t.isOrangeHighlight
@@ -296,6 +300,11 @@ export default function FocusedSectionModal({
           return (
             <div
               key={t.id}
+              style={
+                t.isDiscount
+                  ? { backgroundColor: "rgba(var(--accent-income-rgb), 0.05)" }
+                  : undefined
+              }
               onClick={() => setSelectedTransactionForDetail(t)}
               className={`relative p-3.5 sm:p-4 pl-4 sm:pl-5 border-b border-slate-800/80 last:border-b-0 flex items-center justify-between gap-3 hover:bg-slate-800/50 active:bg-slate-800/70 transition-colors cursor-pointer group ${rowTintClass} ${
                 itemChecked ? "opacity-65" : ""
@@ -363,7 +372,7 @@ export default function FocusedSectionModal({
                       ? "line-through text-slate-400"
                       : `text-white ${
                           t.isDiscount
-                            ? "group-hover:text-emerald-300"
+                            ? "row-title-income"
                             : type === "planning"
                             ? "row-title-planning"
                             : t.isOrangeHighlight
@@ -420,15 +429,17 @@ export default function FocusedSectionModal({
                 <div>
                   <div
                     style={
-                      type === "planning"
+                      t.isDiscount
+                        ? { color: "var(--accent-income-text)" }
+                        : type === "planning"
                         ? { color: "var(--accent-planning-text)" }
-                        : !t.isDiscount && !(t.isOrangeHighlight && type === "expenses") && !(isInst && type === "expenses")
+                        : !(t.isOrangeHighlight && type === "expenses") && !(isInst && type === "expenses")
                         ? { color: "var(--accent-expenses-text)" }
                         : undefined
                     }
                     className={`text-sm sm:text-base font-black font-mono ${
                       t.isDiscount
-                        ? "text-emerald-400"
+                        ? ""
                         : t.isOrangeHighlight && type === "expenses"
                         ? "text-amber-300"
                         : type === "planning"

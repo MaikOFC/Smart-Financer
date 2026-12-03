@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, Tag, DollarSign, List, Calendar, Star, Percent, AlertCircle, ShieldAlert, TrendingDown, TrendingUp, Layers, Clock, Calculator, Image as ImageIcon, Loader2, Repeat, Link2, Plus } from "lucide-react";
 import { Transaction } from "../types";
@@ -58,6 +58,7 @@ export default function AddTransactionModal({
   const [isInstallment, setIsInstallment] = useState(false);
   const [isRecurring, setIsRecurring] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Integração com o botão voltar do celular
@@ -114,6 +115,7 @@ export default function AddTransactionModal({
       setIsInstallment(section === "bottom_left");
       setIsRecurring(false);
       setIsSubmitting(false);
+      submitLockRef.current = false;
       setSubmitError(null);
       setStartMonth(selectedMonth);
       setInstallmentCountStr("6");
@@ -149,8 +151,9 @@ export default function AddTransactionModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!description.trim() || isDuplicate || isSubmitting) return;
+    if (!description.trim() || isDuplicate || isSubmitting || submitLockRef.current) return;
 
+    submitLockRef.current = true;
     setSubmitError(null);
     setIsSubmitting(true);
 
@@ -225,27 +228,54 @@ export default function AddTransactionModal({
     } catch (err: any) {
       setSubmitError(err?.message || "Erro ao salvar item no banco de dados. Tente novamente.");
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const isEffectiveRecurring = section === "left" && !isEffectiveInstallment && !isDiscount && isRecurring;
+  const isEffectiveGain = section === "left" && !isEffectiveInstallment && isDiscount;
 
   const sectionName =
     section === "left"
-      ? (isEffectiveInstallment ? "Gastos do Mês (Parcelado)" : isEffectiveRecurring ? "Gasto Recorrente (Todo Mês)" : "Gastos do Mês")
+      ? (isEffectiveInstallment
+          ? "Gastos do Mês (Parcelado)"
+          : isEffectiveGain
+          ? "Ganhos Extras do Mês"
+          : isEffectiveRecurring
+          ? "Gasto Recorrente (Todo Mês)"
+          : "Gastos do Mês")
       : section === "right"
       ? "Planejamento & Compras Futuras"
       : "Parcelas e Devedores";
+
+  const sectionBadgeStyle: React.CSSProperties | undefined =
+    isEffectiveInstallment || isEffectiveRecurring
+      ? undefined
+      : isEffectiveGain
+      ? {
+          color: "var(--accent-income-text)",
+          backgroundColor: "var(--accent-income-bg-soft)",
+          borderColor: "var(--accent-income-border)",
+        }
+      : section === "left"
+      ? {
+          color: "var(--accent-expenses-text)",
+          backgroundColor: "var(--accent-expenses-bg-soft)",
+          borderColor: "var(--accent-expenses-border)",
+        }
+      : {
+          color: "var(--accent-planning-text)",
+          backgroundColor: "var(--accent-planning-bg-soft)",
+          borderColor: "var(--accent-planning-border)",
+        };
 
   const sectionBadgeColor =
     isEffectiveInstallment
       ? "text-purple-400 bg-purple-500/10 border-purple-500/20"
       : isEffectiveRecurring
       ? "text-sky-400 bg-sky-500/10 border-sky-500/20"
-      : section === "left"
-      ? "text-rose-400 bg-rose-500/10 border-rose-500/20"
-      : "text-teal-400 bg-teal-500/10 border-teal-500/20";
+      : "";
 
   const formatMonthNice = (mStr: string) => {
     try {
@@ -288,19 +318,22 @@ export default function AddTransactionModal({
             {/* Header */}
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
-                <div className={`p-2.5 rounded-2xl border ${
-                  isEffectiveInstallment
-                    ? "bg-purple-500/10 text-purple-400 border-purple-500/20"
-                    : isEffectiveRecurring
-                    ? "bg-sky-500/10 text-sky-400 border-sky-500/20"
-                    : section === "left"
-                    ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
-                    : "bg-teal-500/10 text-teal-400 border-teal-500/20"
-                }`}>
+                <div
+                  style={sectionBadgeStyle}
+                  className={`p-2.5 rounded-2xl border ${
+                    isEffectiveInstallment
+                      ? "bg-purple-500/10 text-purple-400 border-purple-500/20"
+                      : isEffectiveRecurring
+                      ? "bg-sky-500/10 text-sky-400 border-sky-500/20"
+                      : ""
+                  }`}
+                >
                   {isEffectiveInstallment ? (
                     <Layers className="w-5 h-5" />
                   ) : isEffectiveRecurring ? (
                     <Repeat className="w-5 h-5" />
+                  ) : isEffectiveGain ? (
+                    <TrendingUp className="w-5 h-5" />
                   ) : section === "left" ? (
                     <TrendingDown className="w-5 h-5" />
                   ) : (
@@ -308,8 +341,19 @@ export default function AddTransactionModal({
                   )}
                 </div>
                 <div>
-                  <span className={`text-[10px] font-black tracking-widest uppercase px-2.5 py-0.5 rounded-full border ${sectionBadgeColor}`}>
-                    {isEffectiveInstallment ? "Nova Parcela" : isEffectiveRecurring ? "Despesa Recorrente" : section === "left" ? "Adicionar Gasto" : "Adicionar Item"}
+                  <span
+                    style={sectionBadgeStyle}
+                    className={`text-[10px] font-black tracking-widest uppercase px-2.5 py-0.5 rounded-full border ${sectionBadgeColor}`}
+                  >
+                    {isEffectiveInstallment
+                      ? "Nova Parcela"
+                      : isEffectiveGain
+                      ? "Novo Ganho"
+                      : isEffectiveRecurring
+                      ? "Despesa Recorrente"
+                      : section === "left"
+                      ? "Adicionar Gasto"
+                      : "Adicionar Item"}
                   </span>
                   <h3 className="text-lg font-bold text-white mt-1">
                     {sectionName}
@@ -767,12 +811,25 @@ export default function AddTransactionModal({
                       }}
                       className="sr-only peer"
                     />
-                    <div className="w-5 h-5 rounded-md border border-slate-700 bg-slate-950 flex items-center justify-center peer-checked:border-emerald-500 peer-checked:bg-emerald-500/10 text-transparent peer-checked:text-emerald-400 transition-all">
+                    <div
+                      style={
+                        isDiscount
+                          ? {
+                              backgroundColor: "var(--accent-income-bg-soft)",
+                              borderColor: "var(--accent-income-border-strong)",
+                              color: "var(--accent-income-text)",
+                            }
+                          : undefined
+                      }
+                      className="w-5 h-5 rounded-md border border-slate-700 bg-slate-950 flex items-center justify-center text-transparent transition-all"
+                    >
                       <TrendingUp className="w-3.5 h-3.5" />
                     </div>
                     <div className="flex flex-col">
                       <span className="text-xs font-bold text-slate-200">É um ganho?</span>
-                      <span className="text-[10px] text-emerald-400/80">Soma na receita total e aumenta a sobra do mês</span>
+                      <span style={{ color: "var(--accent-income-text)" }} className="text-[10px] opacity-90">
+                        Soma na receita total e aumenta a sobra do mês
+                      </span>
                     </div>
                   </label>
 

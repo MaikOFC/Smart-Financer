@@ -25,6 +25,7 @@ export interface ChecklistConfig {
 }
 
 export interface AccentColorsConfig {
+  income: string;
   expenses: string;
   planning: string;
 }

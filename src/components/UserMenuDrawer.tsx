@@ -31,6 +31,7 @@ import {
   Mail,
   ListChecks,
   TrendingDown,
+  TrendingUp,
   Target,
   Palette,
   Check,
@@ -317,7 +318,7 @@ export default function UserMenuDrawer({
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Salário Base:</span>
-                        <span className="font-mono font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">
+                        <span style={{ color: "var(--accent-income-text)" }} className="font-mono font-extrabold text-sm">
                           R$ {(typeof defaultSalary === "number" && !isNaN(defaultSalary) ? defaultSalary : 2500).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </div>
@@ -327,11 +328,12 @@ export default function UserMenuDrawer({
                   {/* PERSONALIZAÇÃO DE CORES DE DESTAQUE NO PERFIL */}
                   {onUpdateAccentColors && (() => {
                     const isDefaultColors =
+                      accentColors.income.toLowerCase() === DEFAULT_ACCENT_COLORS.income.toLowerCase() &&
                       accentColors.expenses.toLowerCase() === DEFAULT_ACCENT_COLORS.expenses.toLowerCase() &&
                       accentColors.planning.toLowerCase() === DEFAULT_ACCENT_COLORS.planning.toLowerCase();
 
                     const renderColorGroup = (
-                      key: "expenses" | "planning",
+                      key: "income" | "expenses" | "planning",
                       title: string,
                       subtitle: string,
                       icon: React.ReactNode
@@ -464,7 +466,7 @@ export default function UserMenuDrawer({
                                 Cores de Destaque
                               </p>
                               <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                                Personalize gastos, metas e planejamento
+                                Personalize ganhos, gastos e metas
                               </p>
                             </div>
                           </div>
@@ -484,6 +486,12 @@ export default function UserMenuDrawer({
                         </div>
 
                         <div className="space-y-2.5">
+                          {renderColorGroup(
+                            "income",
+                            "Ganhos & Receitas",
+                            "Receitas, ganhos extras e entradas",
+                            <TrendingUp className="w-3.5 h-3.5" />
+                          )}
                           {renderColorGroup(
                             "expenses",
                             "Gastos & Despesas",
@@ -569,6 +577,11 @@ export default function UserMenuDrawer({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span
                         className="w-2.5 h-2.5 rounded-full border border-white/40 dark:border-slate-900/60"
+                        style={{ backgroundColor: accentColors.income }}
+                        title="Cor de destaque dos Ganhos"
+                      />
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-white/40 dark:border-slate-900/60"
                         style={{ backgroundColor: accentColors.expenses }}
                         title="Cor de destaque dos Gastos"
                       />
@@ -584,7 +597,7 @@ export default function UserMenuDrawer({
                   {/* SALÁRIO BASE ATUAL */}
                   <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
                     <span className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">Salário / Entrada Base:</span>
-                    <span className="font-mono font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">
+                    <span style={{ color: "var(--accent-income-text)" }} className="font-mono font-extrabold text-sm">
                       R$ {(typeof defaultSalary === "number" && !isNaN(defaultSalary) ? defaultSalary : 2500).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>

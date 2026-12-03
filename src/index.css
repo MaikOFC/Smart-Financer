@@ -7,6 +7,16 @@
 
 :root {
   --app-font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --accent-income: #10b981;
+  --accent-income-rgb: 16, 185, 129;
+  --accent-income-text: #34d399;
+  --accent-income-bg-soft: rgba(16, 185, 129, 0.12);
+  --accent-income-bg-hover: rgba(16, 185, 129, 0.22);
+  --accent-income-border: rgba(16, 185, 129, 0.28);
+  --accent-income-border-strong: rgba(16, 185, 129, 0.48);
+  --accent-income-glow: rgba(16, 185, 129, 0.16);
+  --accent-income-contrast: #020617;
+
   --accent-expenses: #f43f5e;
   --accent-expenses-rgb: 244, 63, 94;
   --accent-expenses-text: #fb7185;
@@ -457,8 +467,18 @@ body {
 }
 
 /* =========================================================================
-   CORES DE DESTAQUE PERSONALIZÁVEIS (GASTOS & METAS/PLANEJAMENTO)
+   CORES DE DESTAQUE PERSONALIZÁVEIS (GANHOS, GASTOS & METAS/PLANEJAMENTO)
    ========================================================================= */
+.bento-card-income {
+  border-color: var(--accent-income-border);
+}
+.bento-card-income:hover {
+  border-color: var(--accent-income-border-strong);
+}
+.bento-card-income:hover .bento-sub-income {
+  color: var(--accent-income-text);
+}
+
 .bento-card-expenses {
   border-color: var(--accent-expenses-border);
 }
@@ -477,6 +497,16 @@ body {
 }
 .bento-card-planning:hover .bento-sub-planning {
   color: var(--accent-planning-text);
+}
+
+.btn-accent-income-soft {
+  background-color: var(--accent-income-bg-soft);
+  border-color: var(--accent-income-border);
+  color: var(--accent-income-text);
+}
+.btn-accent-income-soft:hover {
+  background-color: var(--accent-income-bg-hover);
+  border-color: var(--accent-income-border-strong);
 }
 
 .btn-accent-expenses-soft {
@@ -499,6 +529,11 @@ body {
   border-color: var(--accent-planning-border-strong);
 }
 
+.back-btn-income:hover {
+  border-color: var(--accent-income-border-strong);
+  color: var(--accent-income-text);
+}
+
 .back-btn-expenses:hover {
   border-color: var(--accent-expenses-border-strong);
   color: var(--accent-expenses-text);
@@ -507,6 +542,13 @@ body {
 .back-btn-planning:hover {
   border-color: var(--accent-planning-border-strong);
   color: var(--accent-planning-text);
+}
+
+.stripe-accent-income {
+  background-color: rgba(var(--accent-income-rgb), 0.72);
+}
+.group:hover .stripe-accent-income {
+  background-color: var(--accent-income);
 }
 
 .stripe-accent-expenses {
@@ -523,10 +565,18 @@ body {
   background-color: var(--accent-planning);
 }
 
+.group:hover .row-title-income {
+  color: var(--accent-income-text);
+}
 .group:hover .row-title-expenses {
   color: var(--accent-expenses-text);
 }
 .group:hover .row-title-planning {
   color: var(--accent-planning-text);
+}
+
+.input-accent-income:focus {
+  border-color: var(--accent-income) !important;
+  box-shadow: 0 0 0 1px rgba(var(--accent-income-rgb), 0.32) !important;
 }
 

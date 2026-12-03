@@ -388,14 +388,17 @@ export default function IncomeSectionTab({
         style={{ borderRadius: 0, willChange: "transform, opacity" }}
         className="fixed inset-0 z-[35] bg-slate-950 overflow-y-auto overscroll-contain pb-32 sm:pb-36"
       >
-        {/* Hairline superior e glow leve em verde esmeralda */}
+        {/* Hairline superior e glow leve na cor de destaque dos ganhos */}
         <div
           aria-hidden="true"
-          className="fixed inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-400/65 to-transparent pointer-events-none z-20"
+          style={{
+            background: "linear-gradient(90deg, transparent, rgba(var(--accent-income-rgb), 0.7), transparent)",
+          }}
+          className="fixed inset-x-0 top-0 h-[2px] pointer-events-none z-20"
         />
         <div
           aria-hidden="true"
-          style={{ background: "radial-gradient(circle, rgba(16,185,129,0.16) 0%, transparent 70%)" }}
+          style={{ background: "radial-gradient(circle, var(--accent-income-glow) 0%, transparent 70%)" }}
           className="pointer-events-none fixed -top-24 right-[-4rem] w-80 h-80 rounded-full"
         />
 
@@ -407,13 +410,20 @@ export default function IncomeSectionTab({
                 <button
                   type="button"
                   onClick={onBackToHome}
-                  className="min-h-[44px] min-w-[44px] rounded-2xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/40 text-slate-300 hover:text-emerald-300 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
+                  className="back-btn-income min-h-[44px] min-w-[44px] rounded-2xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
                   title="Voltar para o Início"
                   aria-label="Voltar para o Início"
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
-                <div className="bento-icon-enter w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0">
+                <div
+                  style={{
+                    backgroundColor: "var(--accent-income-bg-soft)",
+                    borderColor: "var(--accent-income-border)",
+                    color: "var(--accent-income-text)",
+                  }}
+                  className="bento-icon-enter w-10 h-10 rounded-xl border flex items-center justify-center shrink-0"
+                >
                   <TrendingUp className="w-5 h-5 stroke-[2.2]" />
                 </div>
                 <div className="min-w-0">
@@ -432,7 +442,10 @@ export default function IncomeSectionTab({
                 <span className="text-[11px] font-semibold text-slate-400 block leading-tight">
                   {hasAnyPayrollDiscount ? "Receita líquida" : "Receita total"}
                 </span>
-                <div className="text-lg sm:text-2xl font-black font-mono tabular-nums text-emerald-400 leading-tight mt-0.5">
+                <div
+                  style={{ color: "var(--accent-income-text)" }}
+                  className="text-lg sm:text-2xl font-black font-mono tabular-nums leading-tight mt-0.5"
+                >
                   R$ <AnimatedNumber value={previewTotalIncome} decimals={2} />
                 </div>
                 {gainsTotal > 0 && (
@@ -464,9 +477,17 @@ export default function IncomeSectionTab({
                   setMode("monthly");
                   setJustSaved(false);
                 }}
+                style={
+                  mode === "monthly"
+                    ? {
+                        backgroundColor: "var(--accent-income)",
+                        color: "var(--accent-income-contrast)",
+                      }
+                    : undefined
+                }
                 className={`min-h-[48px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                   mode === "monthly"
-                    ? "bg-emerald-500 text-slate-950 shadow-sm"
+                    ? "shadow-sm"
                     : "text-slate-400 hover:text-white hover:bg-slate-900"
                 }`}
               >
@@ -482,9 +503,17 @@ export default function IncomeSectionTab({
                   setMode("hourly");
                   setJustSaved(false);
                 }}
+                style={
+                  mode === "hourly"
+                    ? {
+                        backgroundColor: "var(--accent-income)",
+                        color: "var(--accent-income-contrast)",
+                      }
+                    : undefined
+                }
                 className={`min-h-[48px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                   mode === "hourly"
-                    ? "bg-emerald-500 text-slate-950 shadow-sm"
+                    ? "shadow-sm"
                     : "text-slate-400 hover:text-white hover:bg-slate-900"
                 }`}
               >
@@ -520,7 +549,7 @@ export default function IncomeSectionTab({
                       setJustSaved(false);
                     }}
                     placeholder="2500,00"
-                    className="w-full min-h-[52px] bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/30 rounded-2xl pl-12 pr-4 py-3 text-lg font-mono font-bold tabular-nums text-white transition-colors"
+                    className="input-accent-income w-full min-h-[52px] bg-slate-950 border border-slate-800 focus:outline-none rounded-2xl pl-12 pr-4 py-3 text-lg font-mono font-bold tabular-nums text-white transition-colors"
                   />
                 </div>
                 <p className="text-xs text-slate-400">
@@ -556,7 +585,7 @@ export default function IncomeSectionTab({
                         setJustSaved(false);
                       }}
                       placeholder="7,37"
-                      className="w-full min-h-[52px] bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/30 rounded-2xl pl-11 pr-14 py-3 text-lg font-mono font-bold tabular-nums text-white transition-colors"
+                      className="input-accent-income w-full min-h-[52px] bg-slate-950 border border-slate-800 focus:outline-none rounded-2xl pl-11 pr-14 py-3 text-lg font-mono font-bold tabular-nums text-white transition-colors"
                     />
                     <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-400 pointer-events-none">
                       /hora
@@ -579,7 +608,7 @@ export default function IncomeSectionTab({
                       value={hoursPerDayInput}
                       onChange={(e) => handleHoursPerDayChange(e.target.value)}
                       placeholder="5"
-                      className="w-full min-h-[52px] bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/30 rounded-2xl pl-4 pr-14 py-3 text-lg font-mono font-bold tabular-nums text-white transition-colors"
+                      className="input-accent-income w-full min-h-[52px] bg-slate-950 border border-slate-800 focus:outline-none rounded-2xl pl-4 pr-14 py-3 text-lg font-mono font-bold tabular-nums text-white transition-colors"
                     />
                     <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-400 pointer-events-none">
                       h/dia
@@ -602,7 +631,7 @@ export default function IncomeSectionTab({
                       value={weeklyHoursInput}
                       onChange={(e) => handleWeeklyHoursChange(e.target.value)}
                       placeholder="25"
-                      className="w-full min-h-[52px] bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/30 rounded-2xl pl-4 pr-14 py-3 text-lg font-mono font-bold tabular-nums text-white transition-colors"
+                      className="input-accent-income w-full min-h-[52px] bg-slate-950 border border-slate-800 focus:outline-none rounded-2xl pl-4 pr-14 py-3 text-lg font-mono font-bold tabular-nums text-white transition-colors"
                     />
                     <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-400 pointer-events-none">
                       h/sem
@@ -631,9 +660,17 @@ export default function IncomeSectionTab({
                       setPaidDaysOff(true);
                       setJustSaved(false);
                     }}
+                    style={
+                      paidDaysOff
+                        ? {
+                            backgroundColor: "var(--accent-income-bg-soft)",
+                            borderColor: "var(--accent-income-border-strong)",
+                          }
+                        : undefined
+                    }
                     className={`min-h-[52px] px-4 py-3 rounded-2xl border text-left transition-colors cursor-pointer flex items-center justify-between gap-2 ${
                       paidDaysOff
-                        ? "bg-emerald-500/15 border-emerald-500/50 text-white"
+                        ? "text-white"
                         : "bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200"
                     }`}
                   >
@@ -646,10 +683,17 @@ export default function IncomeSectionTab({
                       </span>
                     </div>
                     <div
-                      className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                      style={
                         paidDaysOff
-                          ? "bg-emerald-500 border-emerald-500 text-slate-950"
-                          : "border-slate-700"
+                          ? {
+                              backgroundColor: "var(--accent-income)",
+                              borderColor: "var(--accent-income)",
+                              color: "var(--accent-income-contrast)",
+                            }
+                          : undefined
+                      }
+                      className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                        paidDaysOff ? "" : "border-slate-700"
                       }`}
                     >
                       {paidDaysOff && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -662,9 +706,17 @@ export default function IncomeSectionTab({
                       setPaidDaysOff(false);
                       setJustSaved(false);
                     }}
+                    style={
+                      !paidDaysOff
+                        ? {
+                            backgroundColor: "var(--accent-income-bg-soft)",
+                            borderColor: "var(--accent-income-border-strong)",
+                          }
+                        : undefined
+                    }
                     className={`min-h-[52px] px-4 py-3 rounded-2xl border text-left transition-colors cursor-pointer flex items-center justify-between gap-2 ${
                       !paidDaysOff
-                        ? "bg-emerald-500/15 border-emerald-500/50 text-white"
+                        ? "text-white"
                         : "bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200"
                     }`}
                   >
@@ -677,10 +729,17 @@ export default function IncomeSectionTab({
                       </span>
                     </div>
                     <div
-                      className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                      style={
                         !paidDaysOff
-                          ? "bg-emerald-500 border-emerald-500 text-slate-950"
-                          : "border-slate-700"
+                          ? {
+                              backgroundColor: "var(--accent-income)",
+                              borderColor: "var(--accent-income)",
+                              color: "var(--accent-income-contrast)",
+                            }
+                          : undefined
+                      }
+                      className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                        !paidDaysOff ? "" : "border-slate-700"
                       }`}
                     >
                       {!paidDaysOff && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -693,7 +752,7 @@ export default function IncomeSectionTab({
               <div className="space-y-3 pt-2 border-t border-slate-800/80">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-emerald-400" />
+                    <Calendar className="w-3.5 h-3.5" style={{ color: "var(--accent-income-text)" }} />
                     Escala de trabalho
                   </span>
                   <span className="text-xs text-slate-400 font-mono tabular-nums">
@@ -709,9 +768,18 @@ export default function IncomeSectionTab({
                         key={opt.id}
                         type="button"
                         onClick={() => handleSelectSchedule(opt.id)}
+                        style={
+                          isActive
+                            ? {
+                                backgroundColor: "var(--accent-income-bg-soft)",
+                                borderColor: "var(--accent-income-border-strong)",
+                                color: "var(--accent-income-text)",
+                              }
+                            : undefined
+                        }
                         className={`min-h-[46px] px-3 py-2 rounded-xl border text-center transition-colors cursor-pointer ${
                           isActive
-                            ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-300 font-bold"
+                            ? "font-bold"
                             : "bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200"
                         }`}
                       >
@@ -741,9 +809,18 @@ export default function IncomeSectionTab({
                             type="button"
                             onClick={() => handleToggleWeekDay(day)}
                             title={`${label}: ${isWorkDay ? "Dia trabalhado" : "Folga"}`}
+                            style={
+                              isWorkDay
+                                ? {
+                                    backgroundColor: "var(--accent-income-bg-soft)",
+                                    borderColor: "var(--accent-income-border-strong)",
+                                    color: "var(--accent-income-text)",
+                                  }
+                                : undefined
+                            }
                             className={`min-h-[44px] rounded-xl border text-xs font-bold transition-colors cursor-pointer flex flex-col items-center justify-center ${
                               isWorkDay
-                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                                ? ""
                                 : "bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-300"
                             }`}
                           >
@@ -772,7 +849,7 @@ export default function IncomeSectionTab({
                         max={31}
                         value={customWorkDaysInput}
                         onChange={(e) => handleCustomWorkDaysChange(e.target.value)}
-                        className="w-full min-h-[46px] bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold tabular-nums text-white"
+                        className="input-accent-income w-full min-h-[46px] bg-slate-950 border border-slate-800 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold tabular-nums text-white"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -792,7 +869,7 @@ export default function IncomeSectionTab({
                           setCustomOffDaysInput(e.target.value);
                           setJustSaved(false);
                         }}
-                        className="w-full min-h-[46px] bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold tabular-nums text-white"
+                        className="input-accent-income w-full min-h-[46px] bg-slate-950 border border-slate-800 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold tabular-nums text-white"
                       />
                     </div>
                   </div>
@@ -965,7 +1042,8 @@ export default function IncomeSectionTab({
                       setFixedDiscountInput("0,01");
                       setJustSaved(false);
                     }}
-                    className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer whitespace-nowrap"
+                    style={{ color: "var(--accent-income-text)" }}
+                    className="text-[11px] font-semibold hover:opacity-80 cursor-pointer whitespace-nowrap"
                   >
                     Usar R$ 0,01
                   </button>
@@ -985,7 +1063,7 @@ export default function IncomeSectionTab({
                     setJustSaved(false);
                   }}
                   placeholder="0,01"
-                  className="w-full min-h-[44px] bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none rounded-xl pl-10 pr-4 py-2 text-sm font-mono font-bold tabular-nums text-white"
+                  className="input-accent-income w-full min-h-[44px] bg-slate-950 border border-slate-800 focus:outline-none rounded-xl pl-10 pr-4 py-2 text-sm font-mono font-bold tabular-nums text-white"
                 />
               </div>
             </div>
@@ -1035,7 +1113,10 @@ export default function IncomeSectionTab({
                         <span className="text-slate-400">
                           Folgas remuneradas ({hourlyBreakdown.paidOffDays} dias)
                         </span>
-                        <span className="font-mono font-bold tabular-nums text-emerald-400">
+                        <span
+                          style={{ color: "var(--accent-income-text)" }}
+                          className="font-mono font-bold tabular-nums"
+                        >
                           + R$ {formatMoney(hourlyBreakdown.offDaysEarnings)}
                         </span>
                       </div>
@@ -1090,7 +1171,10 @@ export default function IncomeSectionTab({
                   <span className="font-bold text-white">
                     {hasAnyPayrollDiscount ? "Salário líquido do mês" : "Salário base do mês"}
                   </span>
-                  <span className="font-mono font-black tabular-nums text-base text-emerald-400">
+                  <span
+                    style={{ color: "var(--accent-income-text)" }}
+                    className="font-mono font-black tabular-nums text-base"
+                  >
                     R$ {formatMoney(previewBaseIncome)}
                   </span>
                 </div>
@@ -1121,7 +1205,18 @@ export default function IncomeSectionTab({
               }}
               className="sr-only peer"
             />
-            <div className="mt-0.5 w-5 h-5 rounded-md border border-slate-700 bg-slate-950 flex items-center justify-center peer-checked:border-emerald-500 peer-checked:bg-emerald-500 text-transparent peer-checked:text-slate-950 transition-colors shrink-0">
+            <div
+              style={
+                applyToFutureMonths
+                  ? {
+                      backgroundColor: "var(--accent-income)",
+                      borderColor: "var(--accent-income)",
+                      color: "var(--accent-income-contrast)",
+                    }
+                  : undefined
+              }
+              className="mt-0.5 w-5 h-5 rounded-md border border-slate-700 bg-slate-950 flex items-center justify-center text-transparent transition-colors shrink-0"
+            >
               <Check className="w-3.5 h-3.5 stroke-[3]" />
             </div>
             <div className="min-w-0">
@@ -1140,7 +1235,12 @@ export default function IncomeSectionTab({
           <button
             type="submit"
             disabled={isSaving}
-            className="w-full min-h-[50px] px-5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-60 text-slate-950 font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-emerald-500/20"
+            style={{
+              backgroundColor: "var(--accent-income)",
+              color: "var(--accent-income-contrast)",
+              boxShadow: "0 10px 25px rgba(var(--accent-income-rgb), 0.22)",
+            }}
+            className="w-full min-h-[50px] px-5 py-3 rounded-2xl hover:brightness-110 active:scale-[0.99] disabled:opacity-60 font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
             {isSaving ? (
               <>
@@ -1169,7 +1269,7 @@ export default function IncomeSectionTab({
           <div className="flex items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-emerald-400" />
+                <TrendingUp className="w-4 h-4" style={{ color: "var(--accent-income-text)" }} />
                 Ganhos extras em {monthLabel}
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -1179,7 +1279,7 @@ export default function IncomeSectionTab({
             <button
               type="button"
               onClick={onAddExtraGain}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              className="btn-accent-income-soft min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>Ganho extra</span>
@@ -1197,10 +1297,10 @@ export default function IncomeSectionTab({
                   key={g.id}
                   style={{ "--i": index + 4 } as React.CSSProperties}
                   onClick={() => setSelectedGainForDetail(g)}
-                  className="item py-3 flex items-center justify-between gap-3 hover:bg-slate-800/40 px-2 rounded-xl transition-colors cursor-pointer"
+                  className="item py-3 flex items-center justify-between gap-3 hover:bg-slate-800/40 px-2 rounded-xl transition-colors cursor-pointer group"
                 >
                   <div className="min-w-0 flex-1">
-                    <span className="text-sm font-bold text-white block truncate">
+                    <span className="row-title-income text-sm font-bold text-white block truncate transition-colors">
                       {g.description}
                     </span>
                     <span className="text-xs text-slate-400 block truncate">
@@ -1208,7 +1308,10 @@ export default function IncomeSectionTab({
                       {g.note ? ` · ${g.note}` : ""}
                     </span>
                   </div>
-                  <span className="text-sm font-black font-mono tabular-nums text-emerald-400 shrink-0">
+                  <span
+                    style={{ color: "var(--accent-income-text)" }}
+                    className="text-sm font-black font-mono tabular-nums shrink-0"
+                  >
                     + R$ {formatMoney(g.amount || 0)}
                   </span>
                 </div>
