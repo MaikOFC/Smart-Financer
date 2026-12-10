@@ -105,6 +105,10 @@ import {
   saveUserChecklistConfig,
   getUserAccentColors,
   saveUserAccentColors,
+  isRecoveryFlowInUrl,
+  getAuthErrorFromUrl,
+  clearAuthParamsFromUrl,
+  verifyRecoveryTokenHashIfPresent,
 } from "./lib/supabaseService";
 import { supabase } from "./lib/supabase";
 
@@ -115,6 +119,10 @@ export default function App() {
     const saved = localStorage.getItem("finances_user");
     return saved ? JSON.parse(saved) : null;
   });
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(() => isRecoveryFlowInUrl());
+  const isPasswordRecoveryRef = React.useRef<boolean>(isPasswordRecovery);
+  isPasswordRecoveryRef.current = isPasswordRecovery;
+  const [recoveryUrlError, setRecoveryUrlError] = useState<string | null>(() => getAuthErrorFromUrl());
 
   const [defaultSalary, setDefaultSalary] = useState<number>(() => {
     const saved = localStorage.getItem("finances_user");
@@ -479,25 +487,40 @@ export default function App() {
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
 
-    // Busca a sessão inicial para auto-login se já estiver logado
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        const userObj = {
-          id: session.user.id,
-          name: session.user.user_metadata?.name || session.user.email?.split("@")[0] || "Usuário",
-          email: session.user.email || "",
-        };
-        const currentToken = localStorage.getItem("finances_token");
-        if (currentToken !== session.access_token) {
-          localStorage.setItem("finances_token", session.access_token);
-          localStorage.setItem("finances_user", JSON.stringify(userObj));
-          setToken(session.access_token);
-          setUser(userObj);
-        }
-      }
-    });
+    const initialErr = getAuthErrorFromUrl();
+    if (initialErr) {
+      isPasswordRecoveryRef.current = false;
+      setIsPasswordRecovery(false);
+      setRecoveryUrlError(initialErr);
+      clearAuthParamsFromUrl();
+    }
+
+    const hadCodeParam =
+      typeof window !== "undefined" && new URLSearchParams(window.location.search).has("code");
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        isPasswordRecoveryRef.current = true;
+        setIsPasswordRecovery(true);
+        setRecoveryUrlError(null);
+        return;
+      }
+
+      if (event === "SIGNED_OUT") {
+        seededUsersRef.current.clear();
+        localStorage.removeItem("finances_token");
+        localStorage.removeItem("finances_user");
+        setToken(null);
+        setUser(null);
+        setTransactions([]);
+        setBudgets({});
+        return;
+      }
+
+      if (isPasswordRecoveryRef.current || isRecoveryFlowInUrl()) {
+        return;
+      }
+
       if (session?.user) {
         // Executa o seed apenas no login/inicialização (nunca em TOKEN_REFRESHED / USER_UPDATED)
         if (
@@ -533,14 +556,55 @@ export default function App() {
               : userObj
           );
         }
-      } else if (event === "SIGNED_OUT") {
-        seededUsersRef.current.clear();
-        localStorage.removeItem("finances_token");
-        localStorage.removeItem("finances_user");
-        setToken(null);
-        setUser(null);
-        setTransactions([]);
-        setBudgets({});
+      }
+    });
+
+    // Verifica token_hash de recuperação (caso template do Supabase utilize ?token_hash=...&type=recovery)
+    verifyRecoveryTokenHashIfPresent().then((res) => {
+      if (!res.handled) return;
+      clearAuthParamsFromUrl();
+      if (res.success) {
+        isPasswordRecoveryRef.current = true;
+        setIsPasswordRecovery(true);
+        setRecoveryUrlError(null);
+      } else {
+        isPasswordRecoveryRef.current = false;
+        setIsPasswordRecovery(false);
+        setRecoveryUrlError(
+          res.error || "O link de recuperação é inválido ou expirou. Solicite um novo link abaixo."
+        );
+      }
+    });
+
+    // Busca a sessão inicial para auto-login se já estiver logado (nunca sobrescreve recuperação de senha)
+    supabase.auth.getSession().then(({ data: { session }, error }) => {
+      if (error && hadCodeParam) {
+        isPasswordRecoveryRef.current = false;
+        setIsPasswordRecovery(false);
+        setRecoveryUrlError(
+          "O link de recuperação é inválido, expirou ou foi aberto em outro navegador. Solicite um novo link abaixo."
+        );
+        clearAuthParamsFromUrl();
+        return;
+      }
+
+      if (isPasswordRecoveryRef.current || isRecoveryFlowInUrl() || getAuthErrorFromUrl()) {
+        return;
+      }
+
+      if (session?.user) {
+        const userObj = {
+          id: session.user.id,
+          name: session.user.user_metadata?.name || session.user.email?.split("@")[0] || "Usuário",
+          email: session.user.email || "",
+        };
+        const currentToken = localStorage.getItem("finances_token");
+        if (currentToken !== session.access_token) {
+          localStorage.setItem("finances_token", session.access_token);
+          localStorage.setItem("finances_user", JSON.stringify(userObj));
+          setToken(session.access_token);
+          setUser(userObj);
+        }
       }
     });
 
@@ -624,7 +688,7 @@ export default function App() {
 
   // Fetch transactions and budgets from server when active user/session initializes
   useEffect(() => {
-    if (!token || !user || !fetchIdentityKey) return;
+    if (!token || !user || !fetchIdentityKey || isPasswordRecovery || recoveryUrlError) return;
     let cancelled = false;
 
     const fetchData = async () => {
@@ -784,7 +848,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [fetchIdentityKey]);
+  }, [fetchIdentityKey, isPasswordRecovery, recoveryUrlError]);
 
   // Handle active budget setting for the current selected month
   const activeBudget =
@@ -1703,8 +1767,30 @@ export default function App() {
     setSelectedMonth(`${nextYear}-${nextMonth}`);
   };
 
-  if (!token || !user) {
-    return <AuthScreen onSuccess={handleAuthSuccess} />;
+  if (!token || !user || isPasswordRecovery || Boolean(recoveryUrlError)) {
+    return (
+      <AuthScreen
+        onSuccess={handleAuthSuccess}
+        initialAuthMode={
+          isPasswordRecovery
+            ? "reset-password"
+            : recoveryUrlError
+            ? "forgot-password"
+            : undefined
+        }
+        initialError={recoveryUrlError}
+        onClearRecovery={() => {
+          isPasswordRecoveryRef.current = false;
+          setIsPasswordRecovery(false);
+          setRecoveryUrlError(null);
+          clearAuthParamsFromUrl();
+          if (!localStorage.getItem("finances_token")) {
+            setToken(null);
+            setUser(null);
+          }
+        }}
+      />
+    );
   }
 
   return (

@@ -22,8 +22,14 @@ import {
   signUpSupabase,
   sendPasswordResetEmail,
   updateUserPassword,
+  signOutSupabase,
+  isRecoveryFlowInUrl,
+  getAuthErrorFromUrl,
+  clearAuthParamsFromUrl,
 } from "../lib/supabaseService";
 import { supabase } from "../lib/supabase";
+
+export type AuthMode = "login" | "register" | "forgot-password" | "reset-password";
 
 interface AuthScreenProps {
   onSuccess: (
@@ -31,18 +37,29 @@ interface AuthScreenProps {
     user: { id: string; name: string; email: string; defaultSalary?: number },
     isNewRegistration?: boolean
   ) => void;
+  initialAuthMode?: AuthMode;
+  initialError?: string | null;
+  onClearRecovery?: () => void;
 }
 
-type AuthMode = "login" | "register" | "forgot-password" | "reset-password";
-
-export default function AuthScreen({ onSuccess }: AuthScreenProps) {
-  const [authMode, setAuthMode] = useState<AuthMode>("login");
+export default function AuthScreen({
+  onSuccess,
+  initialAuthMode,
+  initialError = null,
+  onClearRecovery,
+}: AuthScreenProps) {
+  const [authMode, setAuthMode] = useState<AuthMode>(() => {
+    if (initialAuthMode) return initialAuthMode;
+    if (getAuthErrorFromUrl()) return "forgot-password";
+    if (isRecoveryFlowInUrl()) return "reset-password";
+    return "login";
+  });
   const isLogin = authMode === "login";
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => initialError || getAuthErrorFromUrl());
   const [loading, setLoading] = useState(false);
   const [forceLocalMode, setForceLocalMode] = useState(false);
 
@@ -55,7 +72,17 @@ export default function AuthScreen({ onSuccess }: AuthScreenProps) {
 
   const supabaseActive = isSupabaseConfigured() && !forceLocalMode;
 
-  // Detecta se o usuário clicou no link de recuperação de senha no e-mail
+  // Sincroniza modo/erro inicial vindos do fluxo de recuperação de senha em App.tsx
+  useEffect(() => {
+    if (initialAuthMode) {
+      setAuthMode(initialAuthMode);
+    }
+    if (initialError) {
+      setError(initialError);
+    }
+  }, [initialAuthMode, initialError]);
+
+  // Detecta se o usuário clicou no link de recuperação de senha no e-mail ou se houve erro no link
   useEffect(() => {
     try {
       const { data: authListener } = supabase.auth.onAuthStateChange(async (event) => {
@@ -65,12 +92,14 @@ export default function AuthScreen({ onSuccess }: AuthScreenProps) {
         }
       });
 
-      if (typeof window !== "undefined" && window.location.hash) {
-        const hash = window.location.hash;
-        if (hash.includes("type=recovery") || hash.includes("access_token")) {
-          setAuthMode("reset-password");
-          setError(null);
-        }
+      const urlErr = getAuthErrorFromUrl();
+      if (urlErr) {
+        setAuthMode("forgot-password");
+        setError(urlErr);
+        clearAuthParamsFromUrl();
+      } else if (isRecoveryFlowInUrl()) {
+        setAuthMode("reset-password");
+        setError(null);
       }
 
       return () => {
@@ -187,6 +216,14 @@ export default function AuthScreen({ onSuccess }: AuthScreenProps) {
 
       if (supabaseActive) {
         await updateUserPassword(newPassword);
+        // Encerra a sessão temporária de recuperação para que o login com a nova senha seja limpo
+        try {
+          await signOutSupabase();
+        } catch {
+          // ignore
+        }
+        localStorage.removeItem("finances_token");
+        localStorage.removeItem("finances_user");
       } else {
         const res = await fetch("/api/auth/reset-password", {
           method: "POST",
@@ -198,10 +235,7 @@ export default function AuthScreen({ onSuccess }: AuthScreenProps) {
       }
 
       setResetSuccess(true);
-      // Limpa fragmento da URL
-      if (typeof window !== "undefined" && window.location.hash) {
-        window.history.replaceState(null, "", window.location.pathname);
-      }
+      clearAuthParamsFromUrl();
     } catch (err: any) {
       setError(err.message || "Erro ao cadastrar nova senha.");
     } finally {
@@ -462,6 +496,7 @@ export default function AuthScreen({ onSuccess }: AuthScreenProps) {
                     <button
                       type="button"
                       onClick={() => {
+                        onClearRecovery?.();
                         setAuthMode("login");
                         setError(null);
                         setForgotSuccess(null);
@@ -514,6 +549,7 @@ export default function AuthScreen({ onSuccess }: AuthScreenProps) {
                     <button
                       type="button"
                       onClick={() => {
+                        onClearRecovery?.();
                         setAuthMode("login");
                         setError(null);
                         setForgotSuccess(null);
@@ -560,10 +596,13 @@ export default function AuthScreen({ onSuccess }: AuthScreenProps) {
                   <button
                     type="button"
                     onClick={() => {
+                      onClearRecovery?.();
                       setAuthMode("login");
                       setError(null);
                       setResetSuccess(false);
                       setPassword("");
+                      setNewPassword("");
+                      setConfirmPassword("");
                     }}
                     className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-3.5 px-4 rounded-xl shadow-lg shadow-emerald-600/10 flex items-center justify-center gap-2 transition-all cursor-pointer"
                   >
@@ -629,6 +668,12 @@ export default function AuthScreen({ onSuccess }: AuthScreenProps) {
                     <button
                       type="button"
                       onClick={() => {
+                        if (supabaseActive) {
+                          signOutSupabase().catch(() => {});
+                        }
+                        localStorage.removeItem("finances_token");
+                        localStorage.removeItem("finances_user");
+                        onClearRecovery?.();
                         setAuthMode("login");
                         setError(null);
                       }}

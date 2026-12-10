@@ -14,12 +14,19 @@ const supabaseKey =
   localStorage.getItem("VITE_SUPABASE_ANON_KEY") || 
   "";
 
+const hasConfiguredCredentials = Boolean(supabaseUrl && supabaseKey);
+
 // Fallback to placeholder/dummy credentials to avoid module-load level runtime crashes on startup.
 // If actual calls are made to these, they will fail, but the React app will load perfectly and allow the user to see the UI or load from /api/config.
 const finalUrl = supabaseUrl || "https://placeholder-project-id.supabase.co";
 const finalKey = supabaseKey || "placeholder-key";
 
-export const supabase = createClient(finalUrl, finalKey);
+export const supabase = createClient(finalUrl, finalKey, {
+  auth: {
+    // Only consume #access_token / ?code from URL once real Supabase credentials are loaded
+    detectSessionInUrl: hasConfiguredCredentials,
+  },
+});
 
 // Helper to manually update configuration at runtime if needed
 export function updateSupabaseClient(url: string, key: string) {

@@ -504,10 +504,140 @@ export async function deleteSupabaseAccount(passwordPlain: string) {
   } catch {}
 }
 
+// --- PASSWORD RECOVERY HELPERS ---
+
+export function isRecoveryFlowInUrl(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const hashRaw = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : window.location.hash;
+    const hashParams = new URLSearchParams(hashRaw);
+    const searchParams = new URLSearchParams(window.location.search);
+
+    if (hashParams.get("type") === "recovery" || searchParams.get("type") === "recovery") {
+      return true;
+    }
+    if (hashRaw.includes("type=recovery")) {
+      return true;
+    }
+  } catch {
+    // ignore malformed URL fragments
+  }
+  return false;
+}
+
+export function getAuthErrorFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const hashRaw = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : window.location.hash;
+    const hashParams = new URLSearchParams(hashRaw);
+    const searchParams = new URLSearchParams(window.location.search);
+
+    const err = hashParams.get("error") || searchParams.get("error");
+    const errCode = hashParams.get("error_code") || searchParams.get("error_code");
+    const errDesc = hashParams.get("error_description") || searchParams.get("error_description");
+
+    if (!err && !errCode && !errDesc) return null;
+
+    const combined = `${err || ""} ${errCode || ""} ${errDesc || ""}`.toLowerCase();
+    if (
+      combined.includes("expired") ||
+      combined.includes("invalid") ||
+      combined.includes("otp_expired") ||
+      combined.includes("access_denied")
+    ) {
+      return "O link de recuperação é inválido, expirou ou já foi utilizado. Solicite um novo link abaixo.";
+    }
+    return errDesc || "Não foi possível validar o link de recuperação. Solicite um novo link abaixo.";
+  } catch {
+    return null;
+  }
+}
+
+export function clearAuthParamsFromUrl(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const url = new URL(window.location.href);
+    const keysToDelete = [
+      "code",
+      "token_hash",
+      "type",
+      "error",
+      "error_code",
+      "error_description",
+      "access_token",
+      "refresh_token",
+      "expires_in",
+      "expires_at",
+      "token_type",
+    ];
+    let changed = false;
+    keysToDelete.forEach((k) => {
+      if (url.searchParams.has(k)) {
+        url.searchParams.delete(k);
+        changed = true;
+      }
+    });
+    if (url.hash) {
+      const h = url.hash.toLowerCase();
+      if (
+        h.includes("access_token") ||
+        h.includes("type=recovery") ||
+        h.includes("error=") ||
+        h.includes("error_code=") ||
+        h.includes("refresh_token")
+      ) {
+        url.hash = "";
+        changed = true;
+      }
+    }
+    if (changed) {
+      const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      window.history.replaceState(null, "", nextUrl || "/");
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export async function verifyRecoveryTokenHashIfPresent(): Promise<{
+  handled: boolean;
+  success: boolean;
+  error?: string;
+}> {
+  if (typeof window === "undefined") return { handled: false, success: false };
+  try {
+    const searchParams = new URLSearchParams(window.location.search);
+    const tokenHash = searchParams.get("token_hash");
+    const type = searchParams.get("type");
+    if (tokenHash && type === "recovery") {
+      const { error } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: "recovery",
+      });
+      if (error) {
+        return {
+          handled: true,
+          success: false,
+          error: "O link de recuperação é inválido, expirou ou já foi utilizado. Solicite um novo link abaixo.",
+        };
+      }
+      return { handled: true, success: true };
+    }
+  } catch {
+    return {
+      handled: true,
+      success: false,
+      error: "Não foi possível validar o link de recuperação. Solicite um novo link abaixo.",
+    };
+  }
+  return { handled: false, success: false };
+}
+
 // Envia link de recuperação de senha por e-mail via Supabase Auth
 export async function sendPasswordResetEmail(email: string) {
   const cleanEmail = email.trim().toLowerCase();
-  const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/` : undefined;
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const redirectTo = /^https?:\/\//i.test(origin) ? `${origin}/` : undefined;
 
   const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
     redirectTo,
@@ -515,8 +645,11 @@ export async function sendPasswordResetEmail(email: string) {
 
   if (error) {
     const msg = error.message.toLowerCase();
-    if (msg.includes("rate limit") || msg.includes("too many requests")) {
+    if (msg.includes("rate limit") || msg.includes("too many requests") || msg.includes("seconds")) {
       throw new Error("Muitas solicitações seguidas. Aguarde um minuto antes de solicitar novamente.");
+    }
+    if (msg.includes("redirect") && msg.includes("not allowed")) {
+      throw new Error("A URL deste aplicativo ainda não está liberada nas Redirect URLs do Supabase.");
     }
     throw error;
   }
@@ -530,11 +663,23 @@ export async function updateUserPassword(newPasswordPlain: string) {
     throw new Error("A nova senha deve conter pelo menos 6 caracteres.");
   }
 
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData?.session) {
+    throw new Error("Sessão de recuperação expirada ou link inválido. Solicite um novo link de recuperação.");
+  }
+
   const { data, error } = await supabase.auth.updateUser({
     password: newPasswordPlain,
   });
 
   if (error) {
+    const msg = error.message.toLowerCase();
+    if (msg.includes("same") || msg.includes("different from the old")) {
+      throw new Error("A nova senha deve ser diferente da senha anterior.");
+    }
+    if (msg.includes("session") || msg.includes("expired") || msg.includes("jwt")) {
+      throw new Error("Sessão de recuperação expirada. Solicite um novo link de recuperação.");
+    }
     throw error;
   }
 
