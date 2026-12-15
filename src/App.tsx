@@ -42,7 +42,7 @@ import {
   Clock,
   Check,
 } from "lucide-react";
-import { AccentColorsConfig, ChecklistConfig, IncomeConfig, Reminder, Transaction } from "./types";
+import { AccentColorsConfig, ChecklistConfig, DebtCollection, IncomeConfig, Reminder, Transaction } from "./types";
 import { INITIAL_TRANSACTIONS, INITIAL_BUDGETS } from "./initialData";
 import { processImportFile } from "./utils/fileParser";
 import MetricCards from "./components/MetricCards";
@@ -61,6 +61,7 @@ import BottomNavigationDock, { AppNavTab } from "./components/BottomNavigationDo
 import SharedReceiptModal from "./components/SharedReceiptModal";
 import TestFeaturesModal from "./components/TestFeaturesModal";
 import RemindersModal from "./components/RemindersModal";
+import CollectionsModal from "./components/CollectionsModal";
 import { getPendingSharedPayloads, SharedPayloadItem } from "./utils/shareTargetStorage";
 import { useModalBackHandler } from "./hooks/useBackNavigation";
 import { getMonthlyInstallmentsTotal, getActiveInstallmentsForMonth, getRemainingInstallments, isInstallmentActiveInMonth } from "./utils/installmentUtils";
@@ -115,6 +116,8 @@ import {
   verifyRecoveryTokenHashIfPresent,
   getUserReminders,
   saveUserReminders,
+  getUserCollections,
+  saveUserCollections,
 } from "./lib/supabaseService";
 import {
   advanceReminderToNextOccurrence,
@@ -127,6 +130,11 @@ import {
   sanitizeReminders,
   saveStoredReminders,
 } from "./utils/reminderUtils";
+import {
+  getStoredCollections,
+  sanitizeCollections,
+  saveStoredCollections,
+} from "./utils/collectionUtils";
 import { supabase } from "./lib/supabase";
 
 export default function App() {
@@ -277,6 +285,11 @@ export default function App() {
   const [remindersModalMode, setRemindersModalMode] = useState<"list" | "create">("list");
   const [activeReminderAlerts, setActiveReminderAlerts] = useState<Reminder[]>([]);
 
+  // Cobranças & Confirmação de Recebimento
+  const [collections, setCollections] = useState<DebtCollection[]>(() => getStoredCollections(user?.id));
+  const [isCollectionsModalOpen, setIsCollectionsModalOpen] = useState(false);
+  const [collectionsModalMode, setCollectionsModalMode] = useState<"list" | "create">("list");
+
   // Inicialização e persistência da fonte do app
   useEffect(() => {
     applyAppFont(getStoredFontKey());
@@ -402,7 +415,8 @@ export default function App() {
       isWelcomeModalOpen ||
       isUserMenuOpen ||
       isFocusedSectionOpen ||
-      isRemindersModalOpen
+      isRemindersModalOpen ||
+      isCollectionsModalOpen
     )
       return;
     touchStartXRef.current = e.touches[0].clientX;
@@ -542,6 +556,7 @@ export default function App() {
         setBudgets({});
         setReminders([]);
         setActiveReminderAlerts([]);
+        setCollections([]);
         return;
       }
 
@@ -668,6 +683,7 @@ export default function App() {
     setBudgets({});
     setReminders([]);
     setActiveReminderAlerts([]);
+    setCollections([]);
     setIncomeConfig(DEFAULT_INCOME_CONFIG);
     setCurrentNavTab("home");
     setAdvisorResponse(null);
@@ -702,6 +718,7 @@ export default function App() {
       localStorage.removeItem(`user_default_salary_${user.id}`);
       localStorage.removeItem(`user_income_config_${user.id}`);
       localStorage.removeItem(`smartfin_reminders_${user.id}`);
+      localStorage.removeItem(`smartfin_collections_${user.id}`);
     }
     setToken(null);
     setUser(null);
@@ -709,6 +726,7 @@ export default function App() {
     setBudgets({});
     setReminders([]);
     setActiveReminderAlerts([]);
+    setCollections([]);
     setIncomeConfig(DEFAULT_INCOME_CONFIG);
     setCurrentNavTab("home");
     setAdvisorResponse(null);
@@ -778,6 +796,7 @@ export default function App() {
           }
 
           setReminders(getStoredReminders("demo"));
+          setCollections(getStoredCollections("demo"));
         } else if (supabaseActive) {
           // --- FETCH DIRECT FROM SUPABASE ---
           const { data: sessionRes } = await supabase.auth.getSession();
@@ -795,6 +814,7 @@ export default function App() {
           const loadedChecklistConfig = await getUserChecklistConfig();
           const loadedAccentColors = await getUserAccentColors();
           const loadedReminders = await getUserReminders();
+          const loadedCollections = await getUserCollections();
           if (sal) {
             setDefaultSalary(sal);
           }
@@ -817,6 +837,17 @@ export default function App() {
               : loadedReminders || [];
           setReminders(resolvedReminders);
           saveStoredReminders(resolvedReminders, activeUid);
+
+          const localCollections = getStoredCollections(activeUid);
+          const resolvedCollections =
+            loadedCollections && loadedCollections.length > 0
+              ? loadedCollections
+              : localCollections.length > 0
+              ? localCollections
+              : loadedCollections || [];
+          setCollections(resolvedCollections);
+          saveStoredCollections(resolvedCollections, activeUid);
+
           loadedTransactions = tList;
           setTransactions(tList);
           setBudgets(bMap);
@@ -869,6 +900,25 @@ export default function App() {
             }
           } catch {
             setReminders(getStoredReminders(user.id));
+          }
+
+          try {
+            const cRes = await fetch("/api/collections", {
+              headers: { "Authorization": `Bearer ${token}` },
+            });
+            if (cRes.ok) {
+              const cData = await cRes.json();
+              const serverCollections = sanitizeCollections(cData.collections);
+              const localCollections = getStoredCollections(user.id);
+              const resolvedCollections =
+                serverCollections.length > 0 ? serverCollections : localCollections;
+              setCollections(resolvedCollections);
+              saveStoredCollections(resolvedCollections, user.id);
+            } else {
+              setCollections(getStoredCollections(user.id));
+            }
+          } catch {
+            setCollections(getStoredCollections(user.id));
           }
 
           loadedTransactions = tData.transactions || [];
@@ -940,6 +990,30 @@ export default function App() {
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({ reminders: sanitized }),
+        }).catch(() => {});
+      }
+    },
+    [isDemoUser, supabaseActive, token, user]
+  );
+
+  const handleSaveCollections = React.useCallback(
+    (nextList: DebtCollection[]) => {
+      const sanitized = sanitizeCollections(nextList);
+      setCollections(sanitized);
+      const storageId = isDemoUser ? "demo" : user?.id;
+      saveStoredCollections(sanitized, storageId);
+
+      if (!token || !user || isDemoUser) return;
+      if (supabaseActive) {
+        saveUserCollections(sanitized);
+      } else {
+        fetch("/api/collections", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ collections: sanitized }),
         }).catch(() => {});
       }
     },
@@ -2493,6 +2567,11 @@ export default function App() {
                         setRemindersModalMode(mode);
                         setIsRemindersModalOpen(true);
                       }}
+                      collections={collections}
+                      onOpenCollectionsModal={(mode = "list") => {
+                        setCollectionsModalMode(mode);
+                        setIsCollectionsModalOpen(true);
+                      }}
                     />
 
                     {/* MODO PLANILHA COMPLETA (SE ESCOLHIDO) */}
@@ -2639,6 +2718,15 @@ export default function App() {
           reminders={reminders}
           onSaveReminders={handleSaveReminders}
           initialMode={remindersModalMode}
+        />
+
+        {/* MODAL DE COBRANÇAS & CONFIRMAÇÃO DE RECEBIMENTO */}
+        <CollectionsModal
+          isOpen={isCollectionsModalOpen}
+          onClose={() => setIsCollectionsModalOpen(false)}
+          collections={collections}
+          onSaveCollections={handleSaveCollections}
+          initialMode={collectionsModalMode}
         />
 
         {/* MODAL DE SEÇÃO FOCADA (GASTOS DO MÊS / PLANEJAMENTO / PARCELAS) */}
@@ -2845,7 +2933,8 @@ export default function App() {
               isUserMenuOpen ||
               isTestFeaturesOpen ||
               isSharedModalOpen ||
-              isRemindersModalOpen
+              isRemindersModalOpen ||
+              isCollectionsModalOpen
             }
           />
         )}

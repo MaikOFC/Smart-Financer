@@ -22,7 +22,9 @@ import {
   getUserIncomeConfig,
   setUserIncomeConfig,
   getUserReminders,
-  saveUserReminders
+  saveUserReminders,
+  getUserCollections,
+  saveUserCollections
 } from "./src/serverDb";
 
 dotenv.config();
@@ -612,6 +614,27 @@ app.put("/api/reminders", authMiddleware, (req: any, res) => {
     const incoming = Array.isArray(req.body?.reminders) ? req.body.reminders : [];
     const reminders = saveUserReminders(req.user.id, incoming);
     res.json({ reminders });
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// --- COBRANÇAS / VALORES A RECEBER (PROTEGIDAS) ---
+
+app.get("/api/collections", authMiddleware, (req: any, res) => {
+  try {
+    const collections = getUserCollections(req.user.id);
+    res.json({ collections });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.put("/api/collections", authMiddleware, (req: any, res) => {
+  try {
+    const incoming = Array.isArray(req.body?.collections) ? req.body.collections : [];
+    const collections = saveUserCollections(req.user.id, incoming);
+    res.json({ collections });
   } catch (error: any) {
     res.status(400).json({ error: error.message });
   }

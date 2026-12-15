@@ -1,11 +1,12 @@
 import { supabase } from "./supabase";
-import { AccentColorsConfig, ChecklistConfig, IncomeConfig, Reminder, Transaction } from "../types";
+import { AccentColorsConfig, ChecklistConfig, DebtCollection, IncomeConfig, Reminder, Transaction } from "../types";
 import { INITIAL_TRANSACTIONS, INITIAL_BUDGETS } from "../initialData";
 import { sanitizeIncomeConfig } from "../utils/incomeUtils";
 import { getTransactionProductUrls, normalizeSafeHttpUrl } from "../utils/urlUtils";
 import { sanitizeChecklistConfig } from "../utils/checklistUtils";
 import { sanitizeAccentColors } from "../utils/accentColors";
 import { sanitizeReminders } from "../utils/reminderUtils";
+import { sanitizeCollections } from "../utils/collectionUtils";
 
 // Helper to check if Supabase is properly configured in the environment
 export function isSupabaseConfigured(): boolean {
@@ -499,6 +500,7 @@ export async function deleteSupabaseAccount(passwordPlain: string) {
     localStorage.removeItem(`user_default_salary_${activeUid}`);
     localStorage.removeItem(`user_income_config_${activeUid}`);
     localStorage.removeItem(`smartfin_reminders_${activeUid}`);
+    localStorage.removeItem(`smartfin_collections_${activeUid}`);
   } catch {}
 
   try {
@@ -1324,3 +1326,29 @@ export async function saveUserReminders(reminders: Reminder[]): Promise<void> {
     // ignore
   }
 }
+
+export async function getUserCollections(): Promise<DebtCollection[] | null> {
+  try {
+    const { data } = await supabase.auth.getUser();
+    if (Array.isArray(data?.user?.user_metadata?.collections)) {
+      return sanitizeCollections(data.user.user_metadata.collections);
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export async function saveUserCollections(collections: DebtCollection[]): Promise<void> {
+  try {
+    const clean = sanitizeCollections(collections).slice(0, 50);
+    await supabase.auth.updateUser({
+      data: {
+        collections: clean,
+      },
+    });
+  } catch {
+    // ignore
+  }
+}
+

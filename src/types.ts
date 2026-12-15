@@ -86,3 +86,15 @@ export interface Reminder {
   snoozedUntil?: number;
   createdAt: string;
 }
+
+export interface DebtCollection {
+  id: string;
+  personName: string;
+  amount: number;
+  description?: string;
+  dueDate?: string; // YYYY-MM-DD
+  isPaid: boolean;
+  paidAt?: string;
+  createdAt: string;
+}
+

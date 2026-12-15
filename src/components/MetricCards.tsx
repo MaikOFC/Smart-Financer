@@ -16,9 +16,10 @@ import {
   Sparkles,
   BellRing,
   Plus,
+  HandCoins,
 } from "lucide-react";
 import AnimatedNumber from "./AnimatedNumber";
-import { IncomeConfig, Reminder } from "../types";
+import { DebtCollection, IncomeConfig, Reminder } from "../types";
 import {
   formatReminderShortDate,
   getReminderTypeLabel,
@@ -26,6 +27,7 @@ import {
   isReminderOverdue,
   sortReminders,
 } from "../utils/reminderUtils";
+import { sortCollections } from "../utils/collectionUtils";
 
 interface MetricCardsProps {
   budget: number;
@@ -47,6 +49,8 @@ interface MetricCardsProps {
   expandedTab?: "home" | "income" | "expenses" | "planning" | "installments";
   reminders?: Reminder[];
   onOpenRemindersModal?: (mode?: "list" | "create") => void;
+  collections?: DebtCollection[];
+  onOpenCollectionsModal?: (mode?: "list" | "create") => void;
 }
 
 const BENTO_SHARED_TRANSITION = {
@@ -73,6 +77,8 @@ export default function MetricCards({
   expandedTab = "home",
   reminders = [],
   onOpenRemindersModal,
+  collections = [],
+  onOpenCollectionsModal,
 }: MetricCardsProps) {
   const [isEditingBudget, setIsEditingBudget] = useState(false);
   const [budgetValueInput, setBudgetValueInput] = useState(budget ? String(budget) : "");
@@ -115,6 +121,12 @@ export default function MetricCards({
   const activeReminders = sortReminders(reminders.filter((r) => !r.isCompleted && r.enabled));
   const overdueRemindersCount = activeReminders.filter((r) => isReminderOverdue(r)).length;
   const nextReminder = activeReminders[0] || null;
+
+  const sortedCollections = sortCollections(collections);
+  const pendingCollections = sortedCollections.filter((c) => !c.isPaid);
+  const paidCollectionsCount = sortedCollections.length - pendingCollections.length;
+  const pendingCollectionsTotal = pendingCollections.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+  const nextPendingCollection = pendingCollections[0] || null;
 
   const handleSaveBudget = () => {
     const parsed = parseFloat(budgetValueInput.replace(",", "."));
@@ -590,7 +602,7 @@ export default function MetricCards({
           transition={BENTO_SHARED_TRANSITION}
           style={{ borderRadius: 24, willChange: "transform, opacity" }}
           onClick={() => onOpenRemindersModal?.("list")}
-          className={`col-span-2 lg:col-span-4 bg-[#0b0f17] border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden ${
+          className={`col-span-2 lg:col-span-2 bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden ${
             overdueRemindersCount > 0
               ? "border-amber-500/45 hover:border-amber-400/70"
               : "border-amber-500/20 hover:border-amber-500/45"
@@ -599,53 +611,72 @@ export default function MetricCards({
         >
           <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-400/45 to-transparent pointer-events-none" />
 
-          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
-              <BellRing className="w-4 h-4 stroke-[2.2]" />
-            </div>
-
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="text-[11px] font-bold text-slate-400 font-sans">
-                  Lembretes
-                </span>
-                <span className="text-slate-600 text-[10px]">·</span>
-                <span
-                  className={`text-[11px] font-semibold ${
-                    overdueRemindersCount > 0 ? "text-amber-400" : "text-slate-400"
-                  }`}
-                >
-                  {activeReminders.length === 0
-                    ? "Nenhum ativo"
-                    : overdueRemindersCount > 0
-                    ? `${overdueRemindersCount} no horário · ${activeReminders.length} ativo${activeReminders.length === 1 ? "" : "s"}`
-                    : `${activeReminders.length} programado${activeReminders.length === 1 ? "" : "s"}`}
-                </span>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <BellRing className="w-4 h-4 stroke-[2.2]" />
               </div>
 
-              {nextReminder ? (
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span className="text-sm sm:text-base font-bold text-white truncate max-w-[220px] sm:max-w-xs">
-                    {nextReminder.title}
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="text-[11px] font-bold text-slate-400 font-sans">
+                    Lembretes
                   </span>
-                  <span className="text-[11px] text-slate-400 font-mono tabular-nums">
-                    {getReminderTypeLabel(nextReminder.type)} · {formatReminderShortDate(nextReminder.date, nextReminder.time)} · {getRepeatLabel(nextReminder.repeat)}
+                  <span className="text-slate-600 text-[10px]">·</span>
+                  <span
+                    className={`text-[11px] font-semibold ${
+                      overdueRemindersCount > 0 ? "text-amber-400" : "text-slate-400"
+                    }`}
+                  >
+                    {activeReminders.length === 0
+                      ? "Nenhum ativo"
+                      : overdueRemindersCount > 0
+                      ? `${overdueRemindersCount} no horário`
+                      : `${activeReminders.length} programado${activeReminders.length === 1 ? "" : "s"}`}
                   </span>
                 </div>
-              ) : (
-                <p className="text-xs sm:text-sm font-semibold text-slate-300">
-                  Criar lembrete de pagamento ou cobrança com notificação
-                </p>
-              )}
+
+                {nextReminder ? (
+                  <p className="text-sm font-bold text-white truncate">
+                    {nextReminder.title}
+                  </p>
+                ) : (
+                  <p className="text-xs font-semibold text-slate-300 leading-snug">
+                    Agendar avisos com notificação
+                  </p>
+                )}
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenRemindersModal?.("create");
+              }}
+              className="min-h-[36px] px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+              title="Criar novo lembrete"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Novo</span>
+            </button>
           </div>
 
-          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-800/70">
-            {nextReminder && nextReminder.amount > 0 && (
-              <div className="flex items-baseline gap-1">
-                <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
+            {nextReminder ? (
+              <span className="text-[11px] text-slate-400 font-mono tabular-nums truncate">
+                {getReminderTypeLabel(nextReminder.type)} · {formatReminderShortDate(nextReminder.date, nextReminder.time)} · {getRepeatLabel(nextReminder.repeat)}
+              </span>
+            ) : (
+              <span className="text-[11px] text-slate-500 truncate">
+                Pagamento ou cobrança
+              </span>
+            )}
+
+            <div className="flex items-center gap-2 shrink-0">
+              {nextReminder && nextReminder.amount > 0 && (
                 <span
-                  className={`text-base sm:text-lg font-black font-mono tracking-tight tabular-nums ${
+                  className={`text-sm font-black font-mono tabular-nums ${
                     isPrivate
                       ? "opacity-50 select-none text-white"
                       : nextReminder.type === "collection"
@@ -653,25 +684,105 @@ export default function MetricCards({
                       : "text-amber-300"
                   }`}
                 >
-                  {isPrivate ? "••••••" : formatCurrency(nextReminder.amount)}
+                  {isPrivate ? "••••••" : `R$ ${formatCurrency(nextReminder.amount)}`}
                 </span>
-              </div>
-            )}
-
-            <div className="flex items-center gap-1.5 ml-auto sm:ml-0">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenRemindersModal?.("create");
-                }}
-                className="min-h-[38px] px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
-                title="Criar novo lembrete"
-              >
-                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Novo</span>
-              </button>
+              )}
               <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-amber-300 transition-colors" />
+            </div>
+          </div>
+        </motion.div>
+
+        {/* Card 6: Cobranças & Confirmação de Recebimento */}
+        <motion.div
+          whileTap={{ scale: 0.985 }}
+          transition={BENTO_SHARED_TRANSITION}
+          style={{ borderRadius: 24, willChange: "transform, opacity" }}
+          onClick={() => onOpenCollectionsModal?.("list")}
+          className={`col-span-2 lg:col-span-2 bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden ${
+            pendingCollections.length > 0
+              ? "border-teal-500/35 hover:border-teal-400/65"
+              : "border-teal-500/20 hover:border-teal-500/45"
+          }`}
+          title="Clique para abrir cobranças e confirmar pagamentos recebidos"
+        >
+          <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-teal-400/45 to-transparent pointer-events-none" />
+
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-teal-500/10 border border-teal-500/25 text-teal-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <HandCoins className="w-4 h-4 stroke-[2.2]" />
+              </div>
+
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="text-[11px] font-bold text-slate-400 font-sans">
+                    Cobranças
+                  </span>
+                  <span className="text-slate-600 text-[10px]">·</span>
+                  <span
+                    className={`text-[11px] font-semibold ${
+                      pendingCollections.length > 0 ? "text-teal-400" : "text-slate-400"
+                    }`}
+                  >
+                    {pendingCollections.length > 0
+                      ? `${pendingCollections.length} pendente${pendingCollections.length === 1 ? "" : "s"}`
+                      : paidCollectionsCount > 0
+                      ? `${paidCollectionsCount} recebido${paidCollectionsCount === 1 ? "" : "s"}`
+                      : "Nenhum pendente"}
+                  </span>
+                </div>
+
+                {nextPendingCollection ? (
+                  <p className="text-sm font-bold text-white truncate">
+                    {nextPendingCollection.personName}
+                    {pendingCollections.length > 1
+                      ? ` + ${pendingCollections.length - 1} pessoa${pendingCollections.length - 1 === 1 ? "" : "s"}`
+                      : ""}
+                  </p>
+                ) : (
+                  <p className="text-xs font-semibold text-slate-300 leading-snug">
+                    {paidCollectionsCount > 0
+                      ? "Todos os pagamentos confirmados"
+                      : "Registrar quem deve e confirmar recebimento"}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenCollectionsModal?.("create");
+              }}
+              className="min-h-[36px] px-2.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/30 text-teal-300 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+              title="Registrar nova cobrança"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Cobrar</span>
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
+            <span className="text-[11px] text-slate-400 truncate">
+              {pendingCollections.length > 0
+                ? "Aguardando confirmação na caixinha"
+                : "Toque para ver ou confirmar cobranças"}
+            </span>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                className={`text-sm font-black font-mono tabular-nums ${
+                  isPrivate
+                    ? "opacity-50 select-none text-white"
+                    : pendingCollectionsTotal > 0
+                    ? "text-teal-300"
+                    : "text-slate-400"
+                }`}
+              >
+                {isPrivate ? "••••••" : `R$ ${formatCurrency(pendingCollectionsTotal)}`}
+              </span>
+              <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-teal-300 transition-colors" />
             </div>
           </div>
         </motion.div>
