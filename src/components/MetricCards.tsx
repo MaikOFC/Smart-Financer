@@ -14,9 +14,18 @@ import {
   X,
   Layers,
   Sparkles,
+  BellRing,
+  Plus,
 } from "lucide-react";
 import AnimatedNumber from "./AnimatedNumber";
-import { IncomeConfig } from "../types";
+import { IncomeConfig, Reminder } from "../types";
+import {
+  formatReminderShortDate,
+  getReminderTypeLabel,
+  getRepeatLabel,
+  isReminderOverdue,
+  sortReminders,
+} from "../utils/reminderUtils";
 
 interface MetricCardsProps {
   budget: number;
@@ -36,6 +45,8 @@ interface MetricCardsProps {
   onOpenPlanningModal?: (tab?: "planning" | "installments") => void;
   onOpenAddModal?: (section: "left" | "right" | "bottom_left") => void;
   expandedTab?: "home" | "income" | "expenses" | "planning" | "installments";
+  reminders?: Reminder[];
+  onOpenRemindersModal?: (mode?: "list" | "create") => void;
 }
 
 const BENTO_SHARED_TRANSITION = {
@@ -60,6 +71,8 @@ export default function MetricCards({
   onOpenPlanningModal,
   onOpenAddModal,
   expandedTab = "home",
+  reminders = [],
+  onOpenRemindersModal,
 }: MetricCardsProps) {
   const [isEditingBudget, setIsEditingBudget] = useState(false);
   const [budgetValueInput, setBudgetValueInput] = useState(budget ? String(budget) : "");
@@ -98,6 +111,10 @@ export default function MetricCards({
   const percentSpent = baseRevenue > 0 ? Math.min(100, Math.round((safeLeft / baseRevenue) * 100)) : (safeLeft > 0 ? 100 : 0);
   const percentFree = Math.max(0, 100 - percentSpent);
   const isHealthy = safeSobra >= 0;
+
+  const activeReminders = sortReminders(reminders.filter((r) => !r.isCompleted && r.enabled));
+  const overdueRemindersCount = activeReminders.filter((r) => isReminderOverdue(r)).length;
+  const nextReminder = activeReminders[0] || null;
 
   const handleSaveBudget = () => {
     const parsed = parseFloat(budgetValueInput.replace(",", "."));
@@ -566,6 +583,98 @@ export default function MetricCards({
             </div>
           </motion.div>
         )}
+
+        {/* Card 5: Lembretes de Pagamento e Cobrança */}
+        <motion.div
+          whileTap={{ scale: 0.985 }}
+          transition={BENTO_SHARED_TRANSITION}
+          style={{ borderRadius: 24, willChange: "transform, opacity" }}
+          onClick={() => onOpenRemindersModal?.("list")}
+          className={`col-span-2 lg:col-span-4 bg-[#0b0f17] border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden ${
+            overdueRemindersCount > 0
+              ? "border-amber-500/45 hover:border-amber-400/70"
+              : "border-amber-500/20 hover:border-amber-500/45"
+          }`}
+          title="Clique para gerenciar lembretes de pagamento e cobrança"
+        >
+          <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-400/45 to-transparent pointer-events-none" />
+
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+              <BellRing className="w-4 h-4 stroke-[2.2]" />
+            </div>
+
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="text-[11px] font-bold text-slate-400 font-sans">
+                  Lembretes
+                </span>
+                <span className="text-slate-600 text-[10px]">·</span>
+                <span
+                  className={`text-[11px] font-semibold ${
+                    overdueRemindersCount > 0 ? "text-amber-400" : "text-slate-400"
+                  }`}
+                >
+                  {activeReminders.length === 0
+                    ? "Nenhum ativo"
+                    : overdueRemindersCount > 0
+                    ? `${overdueRemindersCount} no horário · ${activeReminders.length} ativo${activeReminders.length === 1 ? "" : "s"}`
+                    : `${activeReminders.length} programado${activeReminders.length === 1 ? "" : "s"}`}
+                </span>
+              </div>
+
+              {nextReminder ? (
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="text-sm sm:text-base font-bold text-white truncate max-w-[220px] sm:max-w-xs">
+                    {nextReminder.title}
+                  </span>
+                  <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+                    {getReminderTypeLabel(nextReminder.type)} · {formatReminderShortDate(nextReminder.date, nextReminder.time)} · {getRepeatLabel(nextReminder.repeat)}
+                  </span>
+                </div>
+              ) : (
+                <p className="text-xs sm:text-sm font-semibold text-slate-300">
+                  Criar lembrete de pagamento ou cobrança com notificação
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-800/70">
+            {nextReminder && nextReminder.amount > 0 && (
+              <div className="flex items-baseline gap-1">
+                <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
+                <span
+                  className={`text-base sm:text-lg font-black font-mono tracking-tight tabular-nums ${
+                    isPrivate
+                      ? "opacity-50 select-none text-white"
+                      : nextReminder.type === "collection"
+                      ? "text-emerald-400"
+                      : "text-amber-300"
+                  }`}
+                >
+                  {isPrivate ? "••••••" : formatCurrency(nextReminder.amount)}
+                </span>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1.5 ml-auto sm:ml-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenRemindersModal?.("create");
+                }}
+                className="min-h-[38px] px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                title="Criar novo lembrete"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Novo</span>
+              </button>
+              <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-amber-300 transition-colors" />
+            </div>
+          </div>
+        </motion.div>
       </div>
     </div>
   );

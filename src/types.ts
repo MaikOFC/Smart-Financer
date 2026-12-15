@@ -67,3 +67,22 @@ export interface UserProfile {
   incomeConfig?: IncomeConfig;
 }
 
+export type ReminderType = "payment" | "collection";
+
+export type ReminderRepeat = "once" | "daily" | "weekly" | "monthly";
+
+export interface Reminder {
+  id: string;
+  title: string;
+  description?: string;
+  type: ReminderType;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  repeat: ReminderRepeat;
+  enabled: boolean;
+  isCompleted?: boolean;
+  lastNotifiedKey?: string;
+  snoozedUntil?: number;
+  createdAt: string;
+}

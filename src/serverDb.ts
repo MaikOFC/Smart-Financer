@@ -1,9 +1,10 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { IncomeConfig, Transaction } from "./types";
+import { IncomeConfig, Reminder, Transaction } from "./types";
 import { INITIAL_TRANSACTIONS, INITIAL_BUDGETS } from "./initialData";
 import { sanitizeIncomeConfig } from "./utils/incomeUtils";
+import { sanitizeReminders } from "./utils/reminderUtils";
 
 const DB_FILE = path.join(process.cwd(), "database.json");
 
@@ -28,6 +29,7 @@ export interface DbSchema {
   sessions: Session[];
   transactions: (Transaction & { userId: string })[];
   budgets: { userId: string; month: string; amount: number }[];
+  reminders?: (Reminder & { userId: string })[];
 }
 
 // Ensure database file exists and is initialized
@@ -38,13 +40,18 @@ function initDb(): DbSchema {
       sessions: [],
       transactions: [],
       budgets: [],
+      reminders: [],
     };
     fs.writeFileSync(DB_FILE, JSON.stringify(defaultData, null, 2), "utf-8");
     return defaultData;
   }
   try {
     const content = fs.readFileSync(DB_FILE, "utf-8");
-    return JSON.parse(content);
+    const parsed = JSON.parse(content);
+    if (!Array.isArray(parsed.reminders)) {
+      parsed.reminders = [];
+    }
+    return parsed;
   } catch (e) {
     console.error("Erro ao ler banco de dados JSON. Criando um novo...", e);
     const defaultData: DbSchema = {
@@ -52,6 +59,7 @@ function initDb(): DbSchema {
       sessions: [],
       transactions: [],
       budgets: [],
+      reminders: [],
     };
     fs.writeFileSync(DB_FILE, JSON.stringify(defaultData, null, 2), "utf-8");
     return defaultData;
@@ -201,6 +209,7 @@ export function deleteUserAccount(userId: string, passwordPlain: string) {
 
   db.transactions = db.transactions.filter((t) => t.userId !== userId);
   db.budgets = db.budgets.filter((b) => b.userId !== userId);
+  db.reminders = (db.reminders || []).filter((r) => r.userId !== userId);
   db.sessions = db.sessions.filter((s) => s.userId !== userId);
   db.users = db.users.filter((u) => u.id !== userId);
 
@@ -381,4 +390,19 @@ export function setUserIncomeConfig(
   return { incomeConfig: sanitized, updatedBudgets };
 }
 
+export function getUserReminders(userId: string): Reminder[] {
+  const db = initDb();
+  const raw = (db.reminders || [])
+    .filter((r) => r.userId === userId)
+    .map(({ userId: _uid, ...rest }) => rest);
+  return sanitizeReminders(raw);
+}
 
+export function saveUserReminders(userId: string, reminders: Reminder[]): Reminder[] {
+  const db = initDb();
+  const clean = sanitizeReminders(reminders);
+  const others = (db.reminders || []).filter((r) => r.userId !== userId);
+  db.reminders = [...others, ...clean.map((r) => ({ ...r, userId }))];
+  saveDb(db);
+  return clean;
+}

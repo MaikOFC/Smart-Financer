@@ -20,7 +20,9 @@ import {
   getUserDefaultSalary,
   setUserDefaultSalary,
   getUserIncomeConfig,
-  setUserIncomeConfig
+  setUserIncomeConfig,
+  getUserReminders,
+  saveUserReminders
 } from "./src/serverDb";
 
 dotenv.config();
@@ -589,6 +591,27 @@ app.post("/api/budgets", authMiddleware, (req: any, res) => {
     }
     setUserBudget(req.user.id, month, parseFloat(amount) || 0);
     res.json({ success: true, message: "Orçamento atualizado com sucesso." });
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// --- LEMBRETES (PROTEGIDOS) ---
+
+app.get("/api/reminders", authMiddleware, (req: any, res) => {
+  try {
+    const reminders = getUserReminders(req.user.id);
+    res.json({ reminders });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.put("/api/reminders", authMiddleware, (req: any, res) => {
+  try {
+    const incoming = Array.isArray(req.body?.reminders) ? req.body.reminders : [];
+    const reminders = saveUserReminders(req.user.id, incoming);
+    res.json({ reminders });
   } catch (error: any) {
     res.status(400).json({ error: error.message });
   }

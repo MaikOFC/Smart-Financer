@@ -38,8 +38,11 @@ import {
   Menu,
   Eye,
   EyeOff,
+  BellRing,
+  Clock,
+  Check,
 } from "lucide-react";
-import { AccentColorsConfig, ChecklistConfig, IncomeConfig, Transaction } from "./types";
+import { AccentColorsConfig, ChecklistConfig, IncomeConfig, Reminder, Transaction } from "./types";
 import { INITIAL_TRANSACTIONS, INITIAL_BUDGETS } from "./initialData";
 import { processImportFile } from "./utils/fileParser";
 import MetricCards from "./components/MetricCards";
@@ -57,6 +60,7 @@ import IncomeSectionTab from "./components/IncomeSectionTab";
 import BottomNavigationDock, { AppNavTab } from "./components/BottomNavigationDock";
 import SharedReceiptModal from "./components/SharedReceiptModal";
 import TestFeaturesModal from "./components/TestFeaturesModal";
+import RemindersModal from "./components/RemindersModal";
 import { getPendingSharedPayloads, SharedPayloadItem } from "./utils/shareTargetStorage";
 import { useModalBackHandler } from "./hooks/useBackNavigation";
 import { getMonthlyInstallmentsTotal, getActiveInstallmentsForMonth, getRemainingInstallments, isInstallmentActiveInMonth } from "./utils/installmentUtils";
@@ -109,7 +113,20 @@ import {
   getAuthErrorFromUrl,
   clearAuthParamsFromUrl,
   verifyRecoveryTokenHashIfPresent,
+  getUserReminders,
+  saveUserReminders,
 } from "./lib/supabaseService";
+import {
+  advanceReminderToNextOccurrence,
+  dispatchSystemReminderNotification,
+  formatReminderShortDate,
+  getActiveDueReminderKey,
+  getReminderTypeLabel,
+  getRepeatLabel,
+  getStoredReminders,
+  sanitizeReminders,
+  saveStoredReminders,
+} from "./utils/reminderUtils";
 import { supabase } from "./lib/supabase";
 
 export default function App() {
@@ -252,6 +269,14 @@ export default function App() {
   // Modal de Funções de teste (troca de fonte Outfit / Plus Jakarta e modo de visualização)
   const [isTestFeaturesOpen, setIsTestFeaturesOpen] = useState(false);
 
+  // Lembretes de Pagamento e Cobrança
+  const [reminders, setReminders] = useState<Reminder[]>(() => getStoredReminders(user?.id));
+  const remindersRef = React.useRef<Reminder[]>(reminders);
+  remindersRef.current = reminders;
+  const [isRemindersModalOpen, setIsRemindersModalOpen] = useState(false);
+  const [remindersModalMode, setRemindersModalMode] = useState<"list" | "create">("list");
+  const [activeReminderAlerts, setActiveReminderAlerts] = useState<Reminder[]>([]);
+
   // Inicialização e persistência da fonte do app
   useEffect(() => {
     applyAppFont(getStoredFontKey());
@@ -376,7 +401,8 @@ export default function App() {
       isAdminModalOpen ||
       isWelcomeModalOpen ||
       isUserMenuOpen ||
-      isFocusedSectionOpen
+      isFocusedSectionOpen ||
+      isRemindersModalOpen
     )
       return;
     touchStartXRef.current = e.touches[0].clientX;
@@ -514,6 +540,8 @@ export default function App() {
         setUser(null);
         setTransactions([]);
         setBudgets({});
+        setReminders([]);
+        setActiveReminderAlerts([]);
         return;
       }
 
@@ -638,6 +666,8 @@ export default function App() {
     setUser(null);
     setTransactions([]);
     setBudgets({});
+    setReminders([]);
+    setActiveReminderAlerts([]);
     setIncomeConfig(DEFAULT_INCOME_CONFIG);
     setCurrentNavTab("home");
     setAdvisorResponse(null);
@@ -671,11 +701,14 @@ export default function App() {
     if (user?.id) {
       localStorage.removeItem(`user_default_salary_${user.id}`);
       localStorage.removeItem(`user_income_config_${user.id}`);
+      localStorage.removeItem(`smartfin_reminders_${user.id}`);
     }
     setToken(null);
     setUser(null);
     setTransactions([]);
     setBudgets({});
+    setReminders([]);
+    setActiveReminderAlerts([]);
     setIncomeConfig(DEFAULT_INCOME_CONFIG);
     setCurrentNavTab("home");
     setAdvisorResponse(null);
@@ -743,6 +776,8 @@ export default function App() {
             setCategories(defaultCats);
             localStorage.setItem("demo_categories", JSON.stringify(defaultCats));
           }
+
+          setReminders(getStoredReminders("demo"));
         } else if (supabaseActive) {
           // --- FETCH DIRECT FROM SUPABASE ---
           const { data: sessionRes } = await supabase.auth.getSession();
@@ -759,6 +794,7 @@ export default function App() {
           const loadedIncomeConfig = await getUserIncomeConfig(activeUid, sal);
           const loadedChecklistConfig = await getUserChecklistConfig();
           const loadedAccentColors = await getUserAccentColors();
+          const loadedReminders = await getUserReminders();
           if (sal) {
             setDefaultSalary(sal);
           }
@@ -772,6 +808,15 @@ export default function App() {
             saveStoredAccentColors(loadedAccentColors, activeUid);
             applyAccentColors(loadedAccentColors);
           }
+          const localReminders = getStoredReminders(activeUid);
+          const resolvedReminders =
+            loadedReminders && loadedReminders.length > 0
+              ? loadedReminders
+              : localReminders.length > 0
+              ? localReminders
+              : loadedReminders || [];
+          setReminders(resolvedReminders);
+          saveStoredReminders(resolvedReminders, activeUid);
           loadedTransactions = tList;
           setTransactions(tList);
           setBudgets(bMap);
@@ -807,6 +852,24 @@ export default function App() {
               }
             }
           } catch {}
+
+          try {
+            const rRes = await fetch("/api/reminders", {
+              headers: { "Authorization": `Bearer ${token}` },
+            });
+            if (rRes.ok) {
+              const rData = await rRes.json();
+              const serverReminders = sanitizeReminders(rData.reminders);
+              const localReminders = getStoredReminders(user.id);
+              const resolvedReminders = serverReminders.length > 0 ? serverReminders : localReminders;
+              setReminders(resolvedReminders);
+              saveStoredReminders(resolvedReminders, user.id);
+            } else {
+              setReminders(getStoredReminders(user.id));
+            }
+          } catch {
+            setReminders(getStoredReminders(user.id));
+          }
 
           loadedTransactions = tData.transactions || [];
           setTransactions(loadedTransactions);
@@ -849,6 +912,127 @@ export default function App() {
       cancelled = true;
     };
   }, [fetchIdentityKey, isPasswordRecovery, recoveryUrlError]);
+
+  const handleSaveReminders = React.useCallback(
+    (nextList: Reminder[]) => {
+      const sanitized = sanitizeReminders(nextList);
+      setReminders(sanitized);
+      const storageId = isDemoUser ? "demo" : user?.id;
+      saveStoredReminders(sanitized, storageId);
+
+      // Keep active in-app alerts in sync if user completed/paused/deleted them
+      setActiveReminderAlerts((prev) =>
+        prev.filter((alertItem) =>
+          sanitized.some(
+            (r) => r.id === alertItem.id && r.enabled && !r.isCompleted
+          )
+        )
+      );
+
+      if (!token || !user || isDemoUser) return;
+      if (supabaseActive) {
+        saveUserReminders(sanitized);
+      } else {
+        fetch("/api/reminders", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ reminders: sanitized }),
+        }).catch(() => {});
+      }
+    },
+    [isDemoUser, supabaseActive, token, user]
+  );
+
+  // Verificador automático de lembretes vencidos / no horário (notificação do navegador + alerta na tela)
+  useEffect(() => {
+    if (!token || !user || isPasswordRecovery || recoveryUrlError) return;
+
+    const checkDueReminders = () => {
+      const currentList = remindersRef.current;
+      if (!currentList || currentList.length === 0) return;
+
+      const nowMs = Date.now();
+      const newlyDue: Reminder[] = [];
+      let hasChanges = false;
+
+      const updatedList = currentList.map((rem) => {
+        const dueKey = getActiveDueReminderKey(rem, nowMs);
+        if (!dueKey) return rem;
+
+        hasChanges = true;
+        const triggered: Reminder = {
+          ...rem,
+          lastNotifiedKey: dueKey,
+          snoozedUntil: undefined,
+        };
+        newlyDue.push(triggered);
+        return triggered;
+      });
+
+      if (hasChanges) {
+        handleSaveReminders(updatedList);
+        newlyDue.forEach((rem) => {
+          dispatchSystemReminderNotification(rem);
+        });
+        setActiveReminderAlerts((prev) => {
+          const existingIds = new Set(prev.map((a) => a.id));
+          const merged = [...prev];
+          for (const rem of newlyDue) {
+            if (!existingIds.has(rem.id)) {
+              merged.push(rem);
+            }
+          }
+          return merged;
+        });
+      }
+    };
+
+    checkDueReminders();
+    const intervalId = window.setInterval(checkDueReminders, 15000);
+    const onResume = () => {
+      if (document.visibilityState === "visible") {
+        checkDueReminders();
+      }
+    };
+    window.addEventListener("visibilitychange", onResume);
+    window.addEventListener("focus", checkDueReminders);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("visibilitychange", onResume);
+      window.removeEventListener("focus", checkDueReminders);
+    };
+  }, [token, user, isPasswordRecovery, recoveryUrlError, reminders.length, handleSaveReminders]);
+
+  const handleCompleteReminderFromAlert = (id: string) => {
+    const next = remindersRef.current.map((r) =>
+      r.id === id ? advanceReminderToNextOccurrence(r) : r
+    );
+    handleSaveReminders(next);
+    setActiveReminderAlerts((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  const handleSnoozeReminderFromAlert = (id: string) => {
+    const snoozedUntil = Date.now() + 15 * 60 * 1000;
+    const next = remindersRef.current.map((r) =>
+      r.id === id
+        ? {
+            ...r,
+            snoozedUntil,
+            lastNotifiedKey: undefined,
+          }
+        : r
+    );
+    handleSaveReminders(next);
+    setActiveReminderAlerts((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  const handleDismissReminderAlert = (id: string) => {
+    setActiveReminderAlerts((prev) => prev.filter((a) => a.id !== id));
+  };
 
   // Handle active budget setting for the current selected month
   const activeBudget =
@@ -2087,6 +2271,97 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {/* ALERTAS FLUTUANTES DE LEMBRETES DE PAGAMENTO / COBRANÇA NO HORÁRIO */}
+      <AnimatePresence>
+        {activeReminderAlerts.length > 0 && (
+          <div className="fixed top-4 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-50 space-y-2.5 pointer-events-none">
+            {activeReminderAlerts.slice(0, 3).map((alertRem) => {
+              const isCollection = alertRem.type === "collection";
+              return (
+                <motion.div
+                  key={alertRem.id}
+                  initial={{ opacity: 0, y: -20, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -20, scale: 0.96 }}
+                  className="pointer-events-auto bg-slate-900/95 border border-amber-500/50 text-white p-4 rounded-2xl shadow-2xl backdrop-blur-md space-y-3"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+                      <BellRing className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                          Lembrete de {getReminderTypeLabel(alertRem.type)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleDismissReminderAlert(alertRem.id)}
+                          className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                          title="Fechar aviso"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <h4 className="text-sm font-bold text-white leading-snug mt-0.5 break-words">
+                        {alertRem.title}
+                      </h4>
+                      {alertRem.description && (
+                        <p className="text-xs text-slate-300 mt-0.5 leading-snug break-words">
+                          {alertRem.description}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-xs font-mono tabular-nums text-slate-400">
+                        <span>{formatReminderShortDate(alertRem.date, alertRem.time)}</span>
+                        <span>·</span>
+                        <span>{getRepeatLabel(alertRem.repeat)}</span>
+                        {alertRem.amount > 0 && (
+                          <>
+                            <span>·</span>
+                            <span
+                              className={`font-bold ${
+                                isCollection ? "text-emerald-400" : "text-amber-300"
+                              }`}
+                            >
+                              R${" "}
+                              {alertRem.amount.toLocaleString("pt-BR", {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleCompleteReminderFromAlert(alertRem.id)}
+                      className="flex-1 min-h-[38px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                      <span>
+                        {alertRem.repeat === "once" ? "Concluir" : "Concluir e avançar"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSnoozeReminderFromAlert(alertRem.id)}
+                      className="min-h-[38px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Adiar 15 min</span>
+                    </button>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* CONTÊINER GERAL COM GESTO DE DESLIZE DE MÊS */}
       <main
         onTouchStart={handleTouchStart}
@@ -2213,6 +2488,11 @@ export default function App() {
                       onOpenIncomeTab={handleOpenIncomeTab}
                       onOpenExpensesModal={handleOpenExpensesModal}
                       onOpenPlanningModal={handleOpenPlanningModal}
+                      reminders={reminders}
+                      onOpenRemindersModal={(mode = "list") => {
+                        setRemindersModalMode(mode);
+                        setIsRemindersModalOpen(true);
+                      }}
                     />
 
                     {/* MODO PLANILHA COMPLETA (SE ESCOLHIDO) */}
@@ -2350,6 +2630,15 @@ export default function App() {
           onClose={() => setIsTestFeaturesOpen(false)}
           viewMode={viewMode}
           onSetViewMode={handleSetViewMode}
+        />
+
+        {/* MODAL DE LEMBRETES DE PAGAMENTO E COBRANÇA */}
+        <RemindersModal
+          isOpen={isRemindersModalOpen}
+          onClose={() => setIsRemindersModalOpen(false)}
+          reminders={reminders}
+          onSaveReminders={handleSaveReminders}
+          initialMode={remindersModalMode}
         />
 
         {/* MODAL DE SEÇÃO FOCADA (GASTOS DO MÊS / PLANEJAMENTO / PARCELAS) */}
@@ -2555,7 +2844,8 @@ export default function App() {
               isWelcomeModalOpen ||
               isUserMenuOpen ||
               isTestFeaturesOpen ||
-              isSharedModalOpen
+              isSharedModalOpen ||
+              isRemindersModalOpen
             }
           />
         )}
