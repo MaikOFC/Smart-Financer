@@ -275,6 +275,49 @@ export function formatReminderShortDate(dateStr: string, timeStr: string): strin
   return `${d}/${m} · ${timeStr || "09:00"}`;
 }
 
+export function isRunningInIframe(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export function playReminderChime(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const playTone = (freq: number, startOffset: number, duration: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + startOffset);
+      gain.gain.setValueAtTime(0.0001, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + duration + 0.02);
+    };
+
+    playTone(880, 0, 0.16);
+    playTone(1174.66, 0.14, 0.24);
+
+    window.setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 600);
+  } catch {
+    // ignore autoplay / audio context restrictions
+  }
+}
+
 export type BrowserNotificationStatus = "granted" | "denied" | "default" | "unsupported";
 
 export function getNotificationPermissionStatus(): BrowserNotificationStatus {
@@ -299,12 +342,23 @@ export async function requestReminderNotificationPermission(): Promise<BrowserNo
   }
 }
 
-export async function dispatchSystemReminderNotification(reminder: Reminder): Promise<boolean> {
+export interface NotificationDispatchResult {
+  delivered: boolean;
+  channel: "window" | "service-worker" | "none";
+  reason?: "unsupported" | "permission-denied" | "permission-default" | "blocked-by-browser";
+}
+
+export async function dispatchSystemReminderNotification(
+  reminder: Reminder
+): Promise<NotificationDispatchResult> {
   if (typeof window === "undefined" || typeof Notification === "undefined") {
-    return false;
+    return { delivered: false, channel: "none", reason: "unsupported" };
+  }
+  if (Notification.permission === "denied") {
+    return { delivered: false, channel: "none", reason: "permission-denied" };
   }
   if (Notification.permission !== "granted") {
-    return false;
+    return { delivered: false, channel: "none", reason: "permission-default" };
   }
 
   const typeLabel = reminder.type === "collection" ? "Cobrança" : "Pagamento";
@@ -324,14 +378,58 @@ export async function dispatchSystemReminderNotification(reminder: Reminder): Pr
   parts.push(`${formatReminderShortDate(reminder.date, reminder.time)} (${getRepeatLabel(reminder.repeat)})`);
 
   const body = parts.join(" · ");
-  const tag = `smartfin-reminder-${reminder.id}`;
+  const tag = `smartfin-reminder-${reminder.id}-${Date.now()}`;
 
+  // 1. Tenta Notification direta primeiro (funciona nativamente em navegadores Desktop como Chrome, Brave e Edge)
+  try {
+    const windowNotifResult = await new Promise<boolean>((resolve) => {
+      try {
+        const notif = new Notification(title, {
+          body,
+          icon: "/pwa-192x192.png",
+          tag,
+          requireInteraction: false,
+        });
+        let settled = false;
+        const finish = (ok: boolean) => {
+          if (!settled) {
+            settled = true;
+            resolve(ok);
+          }
+        };
+        notif.onshow = () => finish(true);
+        notif.onerror = () => finish(false);
+        notif.onclick = () => {
+          try {
+            window.focus();
+            notif.close();
+          } catch {}
+        };
+        // Alguns navegadores não disparam onshow rapidamente em segundo plano; assume sucesso se não deu onerror
+        window.setTimeout(() => finish(true), 350);
+      } catch {
+        resolve(false);
+      }
+    });
+
+    if (windowNotifResult) {
+      return { delivered: true, channel: "window" };
+    }
+  } catch {
+    // Continua para Service Worker (necessário no Android Chrome / PWA)
+  }
+
+  // 2. Fallback via Service Worker (obrigatório em Android Chrome / PWA instalado)
   try {
     if ("serviceWorker" in navigator) {
-      const registration = await Promise.race([
-        navigator.serviceWorker.ready,
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
-      ]);
+      let registration: ServiceWorkerRegistration | undefined | null =
+        await navigator.serviceWorker.getRegistration();
+      if (!registration) {
+        registration = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+        ]);
+      }
       if (registration && typeof registration.showNotification === "function") {
         await registration.showNotification(title, {
           body,
@@ -341,21 +439,13 @@ export async function dispatchSystemReminderNotification(reminder: Reminder): Pr
           renotify: true,
           data: { reminderId: reminder.id, url: "/" },
         } as NotificationOptions);
-        return true;
+        return { delivered: true, channel: "service-worker" };
       }
     }
   } catch {
-    // fallback to Notification constructor
+    // Falhou também via Service Worker
   }
 
-  try {
-    new Notification(title, {
-      body,
-      icon: "/pwa-192x192.png",
-      tag,
-    });
-    return true;
-  } catch {
-    return false;
-  }
+  return { delivered: false, channel: "none", reason: "blocked-by-browser" };
 }
+

@@ -20,13 +20,6 @@ import {
 } from "lucide-react";
 import AnimatedNumber from "./AnimatedNumber";
 import { DebtCollection, IncomeConfig, Reminder } from "../types";
-import {
-  formatReminderShortDate,
-  getReminderTypeLabel,
-  getRepeatLabel,
-  isReminderOverdue,
-  sortReminders,
-} from "../utils/reminderUtils";
 import { sortCollections } from "../utils/collectionUtils";
 
 interface MetricCardsProps {
@@ -102,15 +95,11 @@ export default function MetricCards({
   };
 
   const safeBudget = typeof budget === "number" && !isNaN(budget) ? budget : 0;
-  const safeGains = typeof gainsTotal === "number" && !isNaN(gainsTotal) ? gainsTotal : 0;
-  const safeTotalIncomes = typeof totalIncomes === "number" && !isNaN(totalIncomes) ? totalIncomes : (safeBudget + safeGains);
+  const safeTotalIncomes = typeof totalIncomes === "number" && !isNaN(totalIncomes) ? totalIncomes : (safeBudget + (typeof gainsTotal === "number" && !isNaN(gainsTotal) ? gainsTotal : 0));
   const safeLeft = typeof leftExpensesTotal === "number" && !isNaN(leftExpensesTotal) ? Math.max(0, leftExpensesTotal) : 0;
   const safeRight = typeof rightExpensesTotal === "number" && !isNaN(rightExpensesTotal) ? rightExpensesTotal : 0;
   const safeSobra = typeof sobra === "number" && !isNaN(sobra) ? sobra : 0;
   const safeInstallments = typeof monthlyInstallmentsTotal === "number" && !isNaN(monthlyInstallmentsTotal) ? monthlyInstallmentsTotal : 0;
-  const safeDirect = typeof directExpensesTotal === "number" && !isNaN(directExpensesTotal)
-    ? Math.max(0, directExpensesTotal)
-    : Math.max(0, safeLeft - safeInstallments);
 
   // Índices de saúde financeira baseados na receita total real do mês
   const baseRevenue = safeTotalIncomes > 0 ? safeTotalIncomes : safeBudget;
@@ -118,9 +107,11 @@ export default function MetricCards({
   const percentFree = Math.max(0, 100 - percentSpent);
   const isHealthy = safeSobra >= 0;
 
-  const activeReminders = sortReminders(reminders.filter((r) => !r.isCompleted && r.enabled));
-  const overdueRemindersCount = activeReminders.filter((r) => isReminderOverdue(r)).length;
-  const nextReminder = activeReminders[0] || null;
+  const activeReminders = reminders.filter((r) => !r.isCompleted && r.enabled);
+  const activeRemindersTotal = activeReminders.reduce(
+    (sum, r) => sum + (Number(r.amount) || 0),
+    0
+  );
 
   const sortedCollections = sortCollections(collections);
   const pendingCollections = sortedCollections.filter((c) => !c.isPaid);
@@ -405,8 +396,8 @@ export default function MetricCards({
                 <TrendingUp className="w-4 h-4 stroke-[2.2]" />
               </div>
             </div>
-            <div>
-              <div className="flex items-baseline gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-baseline gap-1 min-w-0">
                 <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
                 <span
                   className={`text-base sm:text-xl font-black font-mono tracking-tight text-white tabular-nums truncate ${
@@ -416,23 +407,7 @@ export default function MetricCards({
                   {isPrivate ? "••••••" : formatCurrency(safeTotalIncomes)}
                 </span>
               </div>
-              <p className="bento-sub-income text-[10px] text-slate-500 mt-1 flex items-center gap-1 transition-colors font-medium">
-                {safeGains > 0 ? (
-                  <span style={{ color: "var(--accent-income-text)" }} className="font-semibold truncate">
-                    {incomeConfig?.mode === "hourly" ? "Horista" : "Base"} + R$ {formatCurrency(safeGains)} extras
-                  </span>
-                ) : incomeConfig?.mode === "hourly" ? (
-                  <span className="truncate">
-                    Horista · R$ {formatCurrency(incomeConfig.hourlyRate)}/h
-                    {incomeConfig.applyInssDiscount || (Number(incomeConfig.fixedDiscount) || 0) > 0 ? " (Líq.)" : ""}
-                  </span>
-                ) : incomeConfig?.applyInssDiscount || (Number(incomeConfig?.fixedDiscount) || 0) > 0 ? (
-                  <span className="truncate">Mensalista · Líquido</span>
-                ) : (
-                  <span className="truncate">Mensalista · Configurar</span>
-                )}
-                <ChevronRight className="w-2.5 h-2.5 inline opacity-70 shrink-0" />
-              </p>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
             </div>
           </motion.div>
         )}
@@ -472,8 +447,8 @@ export default function MetricCards({
                 <TrendingDown className="w-4 h-4 stroke-[2.2]" />
               </div>
             </div>
-            <div>
-              <div className="flex items-baseline gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-baseline gap-1 min-w-0">
                 <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
                 <span
                   className={`text-base sm:text-xl font-black font-mono tracking-tight text-white tabular-nums truncate ${
@@ -483,16 +458,7 @@ export default function MetricCards({
                   {isPrivate ? "••••••" : formatCurrency(safeLeft)}
                 </span>
               </div>
-              <p className="bento-sub-expenses text-[10px] text-slate-500 mt-1 flex items-center gap-1 transition-colors font-medium">
-                {safeInstallments > 0 ? (
-                  <span className="truncate">
-                    R$ {formatCurrency(safeDirect)} contas + R$ {formatCurrency(safeInstallments)} parcelas
-                  </span>
-                ) : (
-                  <span>Contas de consumo do mês</span>
-                )}
-                <ChevronRight className="w-2.5 h-2.5 inline opacity-70 shrink-0" />
-              </p>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
             </div>
           </motion.div>
         )}
@@ -522,8 +488,8 @@ export default function MetricCards({
                 <Layers className="w-4 h-4 stroke-[2.2]" />
               </div>
             </div>
-            <div>
-              <div className="flex items-baseline gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-baseline gap-1 min-w-0">
                 <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
                 <span
                   className={`text-base sm:text-xl font-black font-mono tracking-tight text-purple-300 tabular-nums truncate ${
@@ -533,10 +499,7 @@ export default function MetricCards({
                   {isPrivate ? "••••••" : formatCurrency(safeInstallments)}
                 </span>
               </div>
-              <p className="text-[10px] text-slate-500 mt-1 flex items-center gap-1 group-hover:text-purple-300 transition-colors font-medium">
-                <span>Devidas no mês</span>
-                <ChevronRight className="w-2.5 h-2.5 inline opacity-70" />
-              </p>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
             </div>
           </motion.div>
         )}
@@ -563,7 +526,7 @@ export default function MetricCards({
               }}
             />
             <div className="flex items-center justify-between mb-3">
-              <span className="text-[11px] font-bold text-slate-400 font-sans">Metas & Reservas</span>
+              <span className="text-[11px] font-bold text-slate-400 font-sans">Metas</span>
               <div
                 style={{
                   willChange: "transform, opacity",
@@ -576,8 +539,8 @@ export default function MetricCards({
                 <Target className="w-4 h-4 stroke-[2.2]" />
               </div>
             </div>
-            <div>
-              <div className="flex items-baseline gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-baseline gap-1 min-w-0">
                 <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
                 <span
                   style={isPrivate ? undefined : { color: "var(--accent-planning-text)" }}
@@ -588,63 +551,53 @@ export default function MetricCards({
                   {isPrivate ? "••••••" : formatCurrency(safeRight)}
                 </span>
               </div>
-              <p className="bento-sub-planning text-[10px] text-slate-500 mt-1 flex items-center gap-1 transition-colors font-medium">
-                <span>Projeções futuras</span>
-                <ChevronRight className="w-2.5 h-2.5 inline opacity-70" />
-              </p>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
             </div>
           </motion.div>
         )}
 
-        {/* Card 5: Lembretes de Pagamento e Cobrança */}
+        {/* Card 5: Lembretes (Versão limpa na página inicial) */}
         <motion.div
           whileTap={{ scale: 0.985 }}
           transition={BENTO_SHARED_TRANSITION}
           style={{ borderRadius: 24, willChange: "transform, opacity" }}
           onClick={() => onOpenRemindersModal?.("list")}
           className={`col-span-2 lg:col-span-2 bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden ${
-            overdueRemindersCount > 0
-              ? "border-amber-500/45 hover:border-amber-400/70"
+            activeReminders.length > 0
+              ? "border-amber-500/35 hover:border-amber-400/65"
               : "border-amber-500/20 hover:border-amber-500/45"
           }`}
-          title="Clique para gerenciar lembretes de pagamento e cobrança"
+          title="Clique para gerenciar lembretes"
         >
           <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-400/45 to-transparent pointer-events-none" />
 
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-3 min-w-0">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
                 <BellRing className="w-4 h-4 stroke-[2.2]" />
               </div>
 
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="text-[11px] font-bold text-slate-400 font-sans">
-                    Lembretes
-                  </span>
-                  <span className="text-slate-600 text-[10px]">·</span>
-                  <span
-                    className={`text-[11px] font-semibold ${
-                      overdueRemindersCount > 0 ? "text-amber-400" : "text-slate-400"
-                    }`}
-                  >
-                    {activeReminders.length === 0
-                      ? "Nenhum ativo"
-                      : overdueRemindersCount > 0
-                      ? `${overdueRemindersCount} no horário`
-                      : `${activeReminders.length} programado${activeReminders.length === 1 ? "" : "s"}`}
-                  </span>
-                </div>
-
-                {nextReminder ? (
-                  <p className="text-sm font-bold text-white truncate">
-                    {nextReminder.title}
-                  </p>
-                ) : (
-                  <p className="text-xs font-semibold text-slate-300 leading-snug">
-                    Agendar avisos com notificação
-                  </p>
-                )}
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-white font-sans block leading-tight">
+                  Lembretes
+                </span>
+                <span
+                  className={`text-[11px] font-semibold inline-flex items-center gap-1.5 mt-0.5 ${
+                    activeReminders.length > 0 ? "text-amber-400" : "text-slate-400"
+                  }`}
+                >
+                  {activeReminders.length === 0 ? (
+                    <>
+                      <span>Nenhum</span>
+                      <span>programado</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-mono tabular-nums">{activeReminders.length}</span>
+                      <span>{`programado${activeReminders.length === 1 ? "" : "s"}`}</span>
+                    </>
+                  )}
+                </span>
               </div>
             </div>
 
@@ -655,7 +608,7 @@ export default function MetricCards({
                 onOpenRemindersModal?.("create");
               }}
               className="min-h-[36px] px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0"
-              title="Criar novo lembrete"
+              title="Adicionar novo lembrete"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>Novo</span>
@@ -663,32 +616,22 @@ export default function MetricCards({
           </div>
 
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
-            {nextReminder ? (
-              <span className="text-[11px] text-slate-400 font-mono tabular-nums truncate">
-                {getReminderTypeLabel(nextReminder.type)} · {formatReminderShortDate(nextReminder.date, nextReminder.time)} · {getRepeatLabel(nextReminder.repeat)}
+            <div className="flex items-baseline gap-1 min-w-0">
+              <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
+              <span
+                className={`text-base sm:text-xl font-black font-mono tracking-tight tabular-nums truncate ${
+                  isPrivate
+                    ? "opacity-50 select-none text-white"
+                    : activeRemindersTotal > 0
+                    ? "text-amber-300"
+                    : "text-slate-300"
+                }`}
+              >
+                {isPrivate ? "••••••" : formatCurrency(activeRemindersTotal)}
               </span>
-            ) : (
-              <span className="text-[11px] text-slate-500 truncate">
-                Pagamento ou cobrança
-              </span>
-            )}
-
-            <div className="flex items-center gap-2 shrink-0">
-              {nextReminder && nextReminder.amount > 0 && (
-                <span
-                  className={`text-sm font-black font-mono tabular-nums ${
-                    isPrivate
-                      ? "opacity-50 select-none text-white"
-                      : nextReminder.type === "collection"
-                      ? "text-emerald-400"
-                      : "text-amber-300"
-                  }`}
-                >
-                  {isPrivate ? "••••••" : `R$ ${formatCurrency(nextReminder.amount)}`}
-                </span>
-              )}
-              <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-amber-300 transition-colors" />
             </div>
+
+            <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-amber-300 transition-colors shrink-0" />
           </div>
         </motion.div>
 
@@ -720,15 +663,26 @@ export default function MetricCards({
                   </span>
                   <span className="text-slate-600 text-[10px]">·</span>
                   <span
-                    className={`text-[11px] font-semibold ${
+                    className={`text-[11px] font-semibold inline-flex items-center gap-1.5 ${
                       pendingCollections.length > 0 ? "text-teal-400" : "text-slate-400"
                     }`}
                   >
-                    {pendingCollections.length > 0
-                      ? `${pendingCollections.length} pendente${pendingCollections.length === 1 ? "" : "s"}`
-                      : paidCollectionsCount > 0
-                      ? `${paidCollectionsCount} recebido${paidCollectionsCount === 1 ? "" : "s"}`
-                      : "Nenhum pendente"}
+                    {pendingCollections.length > 0 ? (
+                      <>
+                        <span className="font-mono tabular-nums">{pendingCollections.length}</span>
+                        <span>{`pendente${pendingCollections.length === 1 ? "" : "s"}`}</span>
+                      </>
+                    ) : paidCollectionsCount > 0 ? (
+                      <>
+                        <span className="font-mono tabular-nums">{paidCollectionsCount}</span>
+                        <span>{`recebido${paidCollectionsCount === 1 ? "" : "s"}`}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Nenhum</span>
+                        <span>pendente</span>
+                      </>
+                    )}
                   </span>
                 </div>
 

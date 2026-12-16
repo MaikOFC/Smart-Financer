@@ -32,6 +32,8 @@ import {
   getReminderTypeLabel,
   getRepeatLabel,
   isReminderOverdue,
+  isRunningInIframe,
+  playReminderChime,
   requestReminderNotificationPermission,
   sortReminders,
 } from "../utils/reminderUtils";
@@ -42,6 +44,7 @@ interface RemindersModalProps {
   reminders: Reminder[];
   onSaveReminders: (next: Reminder[]) => void;
   initialMode?: "list" | "create";
+  onTriggerTestAlert?: (testReminder: Reminder) => void;
 }
 
 const REPEAT_OPTIONS: { value: ReminderRepeat; label: string; short: string }[] = [
@@ -57,6 +60,7 @@ export default function RemindersModal({
   reminders,
   onSaveReminders,
   initialMode = "list",
+  onTriggerTestAlert,
 }: RemindersModalProps) {
   useModalBackHandler(isOpen, onClose, "reminders_modal");
 
@@ -77,7 +81,8 @@ export default function RemindersModal({
   const [notifStatus, setNotifStatus] = useState<BrowserNotificationStatus>(() =>
     getNotificationPermissionStatus()
   );
-  const [testNotice, setTestNotice] = useState<string | null>(null);
+  const [testNotice, setTestNotice] = useState<{ text: string; tone: "success" | "warning" } | null>(null);
+  const inIframe = useMemo(() => isRunningInIframe(), []);
 
   const resetForm = () => {
     setEditingId(null);
@@ -118,8 +123,19 @@ export default function RemindersModal({
     const status = await requestReminderNotificationPermission();
     setNotifStatus(status);
     if (status === "granted") {
-      setTestNotice("Notificações ativadas neste dispositivo.");
-      setTimeout(() => setTestNotice(null), 3500);
+      setTestNotice({
+        text: inIframe
+          ? "Permissão concedida! Para notificações fora da aba no sistema, abra o app em uma guia própria."
+          : "Notificações ativadas neste dispositivo.",
+        tone: "success",
+      });
+      setTimeout(() => setTestNotice(null), 5000);
+    } else if (status === "denied") {
+      setTestNotice({
+        text: "Permissão negada no navegador. Libere no ícone ao lado da barra de endereço.",
+        tone: "warning",
+      });
+      setTimeout(() => setTestNotice(null), 5000);
     }
   };
 
@@ -129,25 +145,52 @@ export default function RemindersModal({
       status = await requestReminderNotificationPermission();
       setNotifStatus(status);
     }
-    if (status !== "granted") {
-      setTestNotice("Permita notificações nas configurações do navegador para testar alertas externos.");
-      setTimeout(() => setTestNotice(null), 4000);
-      return;
-    }
-    const ok = await dispatchSystemReminderNotification({
+
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+
+    const testReminder: Reminder = {
       id: "test-notification",
       title: "Notificação de teste ativa",
       description: "Seus lembretes de pagamento e cobrança aparecerão assim.",
       type: "payment",
       amount: 0,
-      date: getLocalTodayDateStr(),
-      time: getDefaultReminderTimeStr(),
+      date: getLocalTodayDateStr(now),
+      time: `${hh}:${mm}`,
       repeat: "once",
       enabled: true,
-      createdAt: new Date().toISOString(),
-    });
-    setTestNotice(ok ? "Notificação de teste enviada." : "Não foi possível disparar a notificação neste ambiente.");
-    setTimeout(() => setTestNotice(null), 3500);
+      createdAt: now.toISOString(),
+    };
+
+    // Sempre dispara alerta visual na tela + aviso sonoro
+    playReminderChime();
+    onTriggerTestAlert?.(testReminder);
+
+    if (status !== "granted") {
+      setTestNotice({
+        text: "Alerta exibido na tela! Para pop-up externo do sistema, permita notificações no navegador.",
+        tone: "warning",
+      });
+      setTimeout(() => setTestNotice(null), 5000);
+      return;
+    }
+
+    const res = await dispatchSystemReminderNotification(testReminder);
+    if (res.delivered) {
+      setTestNotice({
+        text: inIframe
+          ? "Alerta exibido na tela e enviado ao navegador. Se não aparecer no Windows/Android dentro do preview, abra o app em uma aba própria."
+          : "Alerta exibido na tela e notificação do sistema enviada.",
+        tone: "success",
+      });
+    } else {
+      setTestNotice({
+        text: "Alerta exibido na tela, mas o navegador/sistema bloqueou o pop-up externo.",
+        tone: "warning",
+      });
+    }
+    setTimeout(() => setTestNotice(null), 5500);
   };
 
   const openCreateForm = () => {
@@ -369,67 +412,81 @@ export default function RemindersModal({
               {view === "list" ? (
                 <>
                   {/* Notification Permission Strip */}
-                  <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
-                          notifStatus === "granted"
-                            ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-                            : notifStatus === "denied"
-                            ? "bg-rose-500/10 border-rose-500/30 text-rose-400"
-                            : "bg-amber-500/10 border-amber-500/30 text-amber-400"
-                        }`}
-                      >
-                        {notifStatus === "denied" ? (
-                          <BellOff className="w-4 h-4" />
-                        ) : (
-                          <Bell className="w-4 h-4" />
-                        )}
+                  <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div
+                          className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                            notifStatus === "granted"
+                              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                              : notifStatus === "denied"
+                              ? "bg-rose-500/10 border-rose-500/30 text-rose-400"
+                              : "bg-amber-500/10 border-amber-500/30 text-amber-400"
+                          }`}
+                        >
+                          {notifStatus === "denied" ? (
+                            <BellOff className="w-4 h-4" />
+                          ) : (
+                            <Bell className="w-4 h-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white">
+                            {notifStatus === "granted"
+                              ? "Notificações do dispositivo ativas"
+                              : notifStatus === "denied"
+                              ? "Notificações bloqueadas no navegador"
+                              : notifStatus === "unsupported"
+                              ? "Alertas ativos dentro do aplicativo"
+                              : "Ative notificações de pagamento e cobrança"}
+                          </p>
+                          <p className="text-[11px] text-slate-400 leading-snug">
+                            {notifStatus === "granted"
+                              ? "Avisos no navegador, som e alerta interativo na tela ao vencer."
+                              : notifStatus === "denied"
+                              ? "Libere a permissão no ícone ao lado da barra de endereço. Alertas na tela seguem ativos."
+                              : "Receba avisos no horário programado na tela e no dispositivo."}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-white">
-                          {notifStatus === "granted"
-                            ? "Notificações do dispositivo ativas"
-                            : notifStatus === "denied"
-                            ? "Notificações bloqueadas no navegador"
-                            : notifStatus === "unsupported"
-                            ? "Alertas ativos dentro do aplicativo"
-                            : "Ative notificações de pagamento e cobrança"}
-                        </p>
-                        <p className="text-[11px] text-slate-400 leading-snug">
-                          {notifStatus === "granted"
-                            ? "Avisos automáticos no aparelho e alertas na tela ao vencer."
-                            : notifStatus === "denied"
-                            ? "Libere a permissão no ícone do cadeado do navegador. Alertas na tela seguem ativos."
-                            : "Receba avisos no horário programado mesmo em outras abas."}
-                        </p>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {notifStatus === "default" && (
+                          <button
+                            type="button"
+                            onClick={handleRequestNotifications}
+                            className="min-h-[40px] px-3.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            Ativar agora
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={handleTestNotification}
+                          className="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Testar alerta
+                        </button>
                       </div>
                     </div>
 
-                    {notifStatus === "default" && (
-                      <button
-                        type="button"
-                        onClick={handleRequestNotifications}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        Ativar agora
-                      </button>
-                    )}
-
-                    {notifStatus === "granted" && (
-                      <button
-                        type="button"
-                        onClick={handleTestNotification}
-                        className="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        Testar alerta
-                      </button>
+                    {inIframe && (
+                      <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-2.5 py-2 leading-snug">
+                        No preview incorporado, navegadores como Brave e Chrome podem ocultar notificações externas do Windows. Para receber avisos na barra do sistema, abra o app em uma aba própria ou instale como app (PWA).
+                      </p>
                     )}
                   </div>
 
                   {testNotice && (
-                    <div className="px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
-                      {testNotice}
+                    <div
+                      className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium ${
+                        testNotice.tone === "success"
+                          ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                          : "bg-amber-500/10 border-amber-500/30 text-amber-200"
+                      }`}
+                    >
+                      {testNotice.text}
                     </div>
                   )}
 
