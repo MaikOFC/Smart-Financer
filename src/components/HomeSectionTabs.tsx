@@ -24,7 +24,7 @@ import { ChecklistConfig, Transaction } from "../types";
 import TransactionDetailModal from "./TransactionDetailModal";
 import ProductLinksQuickAction from "./ProductLinksQuickAction";
 import AnimatedNumber from "./AnimatedNumber";
-import { formatMonthLabel } from "../utils/incomeUtils";
+import { formatMonthNameOnly } from "../utils/incomeUtils";
 import { getTransactionProductUrls } from "../utils/urlUtils";
 import { getToggleCheckedUpdates, isTransactionChecked } from "../utils/checklistUtils";
 import {
@@ -75,7 +75,7 @@ export default function HomeSectionTabs({
   checklistConfig = { expenses: false, planning: false },
 }: HomeSectionTabsProps) {
   const [selectedTransactionForDetail, setSelectedTransactionForDetail] = useState<Transaction | null>(null);
-  const monthLabel = formatMonthLabel(selectedMonth);
+  const monthLabel = formatMonthNameOnly(selectedMonth);
   const isChecklistActive =
     (activeTab === "expenses" && Boolean(checklistConfig?.expenses)) ||
     (activeTab === "planning" && Boolean(checklistConfig?.planning));
@@ -347,7 +347,7 @@ export default function HomeSectionTabs({
 
         <div className="relative max-w-4xl mx-auto px-3.5 sm:px-6 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-6 space-y-5">
           {/* CABEÇALHO DO CONTEÚDO EXPANDIDO */}
-          <div className="bg-slate-900 rounded-3xl border border-slate-800/80 p-4 sm:p-6 shadow-xl flex items-center justify-between gap-3">
+          <div className="bg-slate-900 rounded-3xl border border-slate-800/80 p-4 sm:p-6 shadow-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5">
             <div className="flex items-center gap-3 min-w-0 flex-1">
               {onBackToHome && (
                 <button
@@ -375,30 +375,30 @@ export default function HomeSectionTabs({
                 )}
               </div>
 
-              <div className="min-w-0">
-                <h2 className="text-base sm:text-xl font-black text-white truncate">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base sm:text-xl font-black text-white leading-tight">
                   {activeTab === "expenses" && "Despesas do Mês"}
                   {activeTab === "planning" && "Metas & Reservas"}
                   {activeTab === "installments" && "Parcelas Ativas"}
                 </h2>
                 {isMonthSwipeEnabled ? (
-                  <div className="flex items-center gap-1 mt-0.5">
+                  <div className="flex items-center gap-1.5 mt-1">
                     <button
                       type="button"
                       onClick={onPrevMonth}
-                      className="p-0.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="p-1 rounded-lg bg-slate-800/70 text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                       title="Mês anterior"
                       aria-label="Mês anterior"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
                     </button>
-                    <p className="text-xs text-slate-300 font-semibold truncate">
+                    <p className="text-xs sm:text-sm text-slate-200 font-semibold whitespace-nowrap">
                       {monthLabel}
                     </p>
                     <button
                       type="button"
                       onClick={onNextMonth}
-                      className="p-0.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="p-1 rounded-lg bg-slate-800/70 text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                       title="Próximo mês"
                       aria-label="Próximo mês"
                     >
@@ -406,7 +406,7 @@ export default function HomeSectionTabs({
                     </button>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400 font-medium truncate">
+                  <p className="text-xs sm:text-sm text-slate-400 font-medium mt-0.5">
                     {monthLabel}
                   </p>
                 )}
@@ -414,7 +414,7 @@ export default function HomeSectionTabs({
             </div>
 
             {/* TOTAL */}
-            <div className="text-right shrink-0">
+            <div className="flex items-center justify-between sm:block sm:text-right pt-2.5 sm:pt-0 border-t sm:border-t-0 border-slate-800/70 shrink-0">
               <span className="text-[10px] uppercase tracking-wider font-bold text-slate-400 block leading-tight">
                 {activeTab === "installments"
                   ? showAllInstallments

@@ -178,19 +178,25 @@ export default function RemindersModal({
 
     const res = await dispatchSystemReminderNotification(testReminder);
     if (res.delivered) {
+      const channelLabel = res.channel === "service-worker" ? "via PWA / Service Worker" : "via navegador";
       setTestNotice({
         text: inIframe
-          ? "Alerta exibido na tela e enviado ao navegador. Se não aparecer no Windows/Android dentro do preview, abra o app em uma aba própria."
-          : "Alerta exibido na tela e notificação do sistema enviada.",
+          ? `Alerta exibido na tela e disparado (${channelLabel}). No preview incorporado, o navegador costuma ocultar o pop-up do sistema — abra em uma aba própria para vê-lo fora do app.`
+          : `Alerta exibido na tela e notificação do sistema disparada (${channelLabel}). Se não apareceu na barra, verifique "Não perturbe" e permissões do app/navegador no Windows ou Android.`,
         tone: "success",
+      });
+    } else if (res.reason === "iframe-blocked") {
+      setTestNotice({
+        text: "Alerta exibido na tela! O pop-up externo foi bloqueado porque você está dentro da janela de preview. Abra o app em uma aba própria para receber fora da tela.",
+        tone: "warning",
       });
     } else {
       setTestNotice({
-        text: "Alerta exibido na tela, mas o navegador/sistema bloqueou o pop-up externo.",
+        text: `Alerta exibido na tela, mas o navegador/sistema bloqueou o pop-up externo.${res.detail ? ` (${res.detail})` : ""}`,
         tone: "warning",
       });
     }
-    setTimeout(() => setTestNotice(null), 5500);
+    setTimeout(() => setTestNotice(null), 7000);
   };
 
   const openCreateForm = () => {
@@ -472,9 +478,19 @@ export default function RemindersModal({
                     </div>
 
                     {inIframe && (
-                      <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-2.5 py-2 leading-snug">
-                        No preview incorporado, navegadores como Brave e Chrome podem ocultar notificações externas do Windows. Para receber avisos na barra do sistema, abra o app em uma aba própria ou instale como app (PWA).
-                      </p>
+                      <div className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-2.5 py-2 leading-snug flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          No preview incorporado, navegadores como Brave e Chrome bloqueiam pop-ups externos do Windows.
+                        </span>
+                        <a
+                          href={typeof window !== "undefined" ? window.location.href : "/"}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-bold text-amber-200 underline underline-offset-2 hover:text-white shrink-0"
+                        >
+                          Abrir em aba própria
+                        </a>
+                      </div>
                     )}
                   </div>
 

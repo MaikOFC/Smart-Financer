@@ -154,12 +154,12 @@ export default function FocusedSectionModal({
   // Formatted Month Label
   const getMonthLabel = (mKey: string) => {
     try {
-      const [year, month] = mKey.split("-");
+      const [, month] = mKey.split("-");
       const monthNames = [
         "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
         "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
       ];
-      return `${monthNames[parseInt(month, 10) - 1]} de ${year}`;
+      return monthNames[parseInt(month, 10) - 1] || mKey;
     } catch {
       return mKey;
     }

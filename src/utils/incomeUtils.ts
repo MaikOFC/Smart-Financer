@@ -104,6 +104,16 @@ export function formatMonthLabel(yearMonth: string): string {
   return `${MONTH_NAMES_PT[monthIdx]} de ${year}`;
 }
 
+export function formatMonthNameOnly(yearMonth: string): string {
+  const parts = (yearMonth || "").split("-");
+  if (parts.length !== 2) return yearMonth;
+  const monthIdx = parseInt(parts[1], 10) - 1;
+  if (isNaN(monthIdx) || monthIdx < 0 || monthIdx > 11) {
+    return yearMonth;
+  }
+  return MONTH_NAMES_PT[monthIdx];
+}
+
 export function getDaysInYearMonth(yearMonth: string): number {
   const parts = (yearMonth || "").split("-");
   if (parts.length !== 2) return 30;

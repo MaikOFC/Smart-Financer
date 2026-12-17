@@ -25,7 +25,7 @@ import {
   calculateHourlyIncomeForMonth,
   calculatePayrollDiscounts,
   deriveWeeklyHours,
-  formatMonthLabel,
+  formatMonthNameOnly,
   getDaysInYearMonth,
   getScheduleWeekDays,
   parseDecimalInput,
@@ -184,7 +184,7 @@ export default function IncomeSectionTab({
   }, [selectedMonth]);
 
   const daysInMonth = useMemo(() => getDaysInYearMonth(selectedMonth), [selectedMonth]);
-  const monthLabel = useMemo(() => formatMonthLabel(selectedMonth), [selectedMonth]);
+  const monthLabel = useMemo(() => formatMonthNameOnly(selectedMonth), [selectedMonth]);
 
   const parsedFixedDiscount = useMemo(
     () => parseDecimalInput(fixedDiscountInput),

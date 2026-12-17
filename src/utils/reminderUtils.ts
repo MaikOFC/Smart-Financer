@@ -284,6 +284,23 @@ export function isRunningInIframe(): boolean {
   }
 }
 
+export function isStandalonePwa(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return (
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isMobileDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+}
+
 export function playReminderChime(): void {
   if (typeof window === "undefined") return;
   try {
@@ -345,7 +362,63 @@ export async function requestReminderNotificationPermission(): Promise<BrowserNo
 export interface NotificationDispatchResult {
   delivered: boolean;
   channel: "window" | "service-worker" | "none";
-  reason?: "unsupported" | "permission-denied" | "permission-default" | "blocked-by-browser";
+  reason?:
+    | "unsupported"
+    | "permission-denied"
+    | "permission-default"
+    | "iframe-blocked"
+    | "blocked-by-browser";
+  detail?: string;
+}
+
+async function getActiveServiceWorkerRegistration(): Promise<{
+  registration: ServiceWorkerRegistration | null;
+  error?: string;
+}> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+    return { registration: null, error: "Service Worker indisponível neste navegador." };
+  }
+
+  try {
+    let registration =
+      (await navigator.serviceWorker.getRegistration("/")) ||
+      (await navigator.serviceWorker.getRegistration());
+
+    if (!registration) {
+      try {
+        registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      } catch (regErr) {
+        return {
+          registration: null,
+          error: regErr instanceof Error ? regErr.message : "Falha ao registrar Service Worker.",
+        };
+      }
+    }
+
+    if (!registration.active) {
+      const readyReg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 3000)),
+      ]);
+      if (readyReg?.active) {
+        registration = readyReg;
+      }
+    }
+
+    if (!registration.active) {
+      return {
+        registration: null,
+        error: "Service Worker ainda não está ativo. Recarregue a página para ativar.",
+      };
+    }
+
+    return { registration };
+  } catch (err) {
+    return {
+      registration: null,
+      error: err instanceof Error ? err.message : "Erro ao acessar Service Worker.",
+    };
+  }
 }
 
 export async function dispatchSystemReminderNotification(
@@ -379,73 +452,114 @@ export async function dispatchSystemReminderNotification(
 
   const body = parts.join(" · ");
   const tag = `smartfin-reminder-${reminder.id}-${Date.now()}`;
+  const iconUrl = new URL("/pwa-192x192.png", window.location.origin).href;
+  const badgeUrl = new URL("/favicon.png", window.location.origin).href;
+  const inIframe = isRunningInIframe();
 
-  // 1. Tenta Notification direta primeiro (funciona nativamente em navegadores Desktop como Chrome, Brave e Edge)
-  try {
-    const windowNotifResult = await new Promise<boolean>((resolve) => {
-      try {
-        const notif = new Notification(title, {
-          body,
-          icon: "/pwa-192x192.png",
-          tag,
-          requireInteraction: false,
-        });
-        let settled = false;
-        const finish = (ok: boolean) => {
-          if (!settled) {
-            settled = true;
-            resolve(ok);
-          }
-        };
-        notif.onshow = () => finish(true);
-        notif.onerror = () => finish(false);
-        notif.onclick = () => {
-          try {
-            window.focus();
-            notif.close();
-          } catch {}
-        };
-        // Alguns navegadores não disparam onshow rapidamente em segundo plano; assume sucesso se não deu onerror
-        window.setTimeout(() => finish(true), 350);
-      } catch {
-        resolve(false);
-      }
-    });
+  const tryWindowNotification = async (): Promise<{ shown: boolean; error?: string }> => {
+    try {
+      return await new Promise<{ shown: boolean; error?: string }>((resolve) => {
+        try {
+          const notif = new Notification(title, {
+            body,
+            icon: iconUrl,
+            tag,
+            requireInteraction: false,
+          });
+          let settled = false;
+          const finish = (shown: boolean, error?: string) => {
+            if (!settled) {
+              settled = true;
+              resolve({ shown, error });
+            }
+          };
+          notif.onshow = () => finish(true);
+          notif.onerror = () => finish(false, "O navegador bloqueou ou cancelou a notificação direta.");
+          notif.onclick = () => {
+            try {
+              window.focus();
+              notif.close();
+            } catch {}
+          };
+          // Só confirma sucesso se o navegador realmente disparar onshow; caso contrário libera para fallback SW
+          window.setTimeout(
+            () => finish(false, "Sem confirmação onshow da notificação direta."),
+            700
+          );
+        } catch (err) {
+          resolve({
+            shown: false,
+            error: err instanceof Error ? err.message : "Construtor Notification indisponível.",
+          });
+        }
+      });
+    } catch (err) {
+      return {
+        shown: false,
+        error: err instanceof Error ? err.message : "Falha na notificação direta.",
+      };
+    }
+  };
 
-    if (windowNotifResult) {
+  const tryServiceWorkerNotification = async (): Promise<{ ok: boolean; error?: string }> => {
+    const { registration, error } = await getActiveServiceWorkerRegistration();
+    if (!registration || typeof registration.showNotification !== "function") {
+      return { ok: false, error: error || "showNotification indisponível." };
+    }
+    try {
+      await registration.showNotification(title, {
+        body,
+        icon: iconUrl,
+        badge: badgeUrl,
+        tag,
+        renotify: true,
+        vibrate: [200, 100, 200],
+        data: { reminderId: reminder.id, url: "/" },
+      } as NotificationOptions);
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : "Erro ao chamar registration.showNotification.",
+      };
+    }
+  };
+
+  const preferServiceWorkerFirst = isStandalonePwa() || isMobileDevice();
+
+  if (preferServiceWorkerFirst) {
+    const swRes = await tryServiceWorkerNotification();
+    if (swRes.ok) {
+      return { delivered: true, channel: "service-worker" };
+    }
+    const winRes = await tryWindowNotification();
+    if (winRes.shown) {
       return { delivered: true, channel: "window" };
     }
-  } catch {
-    // Continua para Service Worker (necessário no Android Chrome / PWA)
+    return {
+      delivered: false,
+      channel: "none",
+      reason: inIframe ? "iframe-blocked" : "blocked-by-browser",
+      detail: swRes.error || winRes.error,
+    };
   }
 
-  // 2. Fallback via Service Worker (obrigatório em Android Chrome / PWA instalado)
-  try {
-    if ("serviceWorker" in navigator) {
-      let registration: ServiceWorkerRegistration | undefined | null =
-        await navigator.serviceWorker.getRegistration();
-      if (!registration) {
-        registration = await Promise.race([
-          navigator.serviceWorker.ready,
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
-        ]);
-      }
-      if (registration && typeof registration.showNotification === "function") {
-        await registration.showNotification(title, {
-          body,
-          icon: "/pwa-192x192.png",
-          badge: "/favicon.png",
-          tag,
-          renotify: true,
-          data: { reminderId: reminder.id, url: "/" },
-        } as NotificationOptions);
-        return { delivered: true, channel: "service-worker" };
-      }
-    }
-  } catch {
-    // Falhou também via Service Worker
+  // Desktop Browser: tenta Notification direta (exigindo onshow real), depois Service Worker ativo
+  const winRes = await tryWindowNotification();
+  if (winRes.shown) {
+    return { delivered: true, channel: "window" };
   }
 
-  return { delivered: false, channel: "none", reason: "blocked-by-browser" };
+  const swRes = await tryServiceWorkerNotification();
+  if (swRes.ok) {
+    return { delivered: true, channel: "service-worker" };
+  }
+
+  return {
+    delivered: false,
+    channel: "none",
+    reason: inIframe ? "iframe-blocked" : "blocked-by-browser",
+    detail: winRes.error || swRes.error,
+  };
 }
 
