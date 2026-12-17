@@ -47,7 +47,8 @@ interface MetricCardsProps {
 }
 
 const BENTO_SHARED_TRANSITION = {
-  layout: { duration: 0.34, ease: [0.22, 1, 0.36, 1] as const },
+  duration: 0.14,
+  ease: [0.22, 1, 0.36, 1] as const,
 };
 
 export default function MetricCards({
@@ -357,210 +358,186 @@ export default function MetricCards({
          ========================================================================= */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1: Receitas Totais (Cor personalizável) */}
-        {expandedTab === "income" ? (
-          <div aria-hidden="true" className="min-h-[118px] sm:min-h-[132px] rounded-3xl invisible pointer-events-none" />
-        ) : (
-          <motion.div
-            layoutId="bento-card-income"
-            whileTap={{ scale: 0.98 }}
-            transition={BENTO_SHARED_TRANSITION}
-            style={{ borderRadius: 24, willChange: "transform, opacity" }}
-            onClick={() => {
-              if (onOpenIncomeTab) {
-                onOpenIncomeTab();
-              } else {
-                setBudgetValueInput(budget ? String(budget) : "");
-                setIsEditingBudget(true);
-              }
+        <motion.div
+          whileTap={{ scale: 0.98 }}
+          transition={BENTO_SHARED_TRANSITION}
+          style={{ borderRadius: 24 }}
+          onClick={() => {
+            if (onOpenIncomeTab) {
+              onOpenIncomeTab();
+            } else {
+              setBudgetValueInput(budget ? String(budget) : "");
+              setIsEditingBudget(true);
+            }
+          }}
+          className="bento-card-income bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
+          title="Clique para abrir a aba de Receita (Mensalista ou Horista)"
+        >
+          <div
+            className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
+            style={{
+              background: "linear-gradient(90deg, transparent, rgba(var(--accent-income-rgb), 0.5), transparent)",
             }}
-            className="bento-card-income bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
-            title="Clique para abrir a aba de Receita (Mensalista ou Horista)"
-          >
+          />
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-bold text-slate-400 font-sans">Receitas</span>
             <div
-              className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
               style={{
-                background: "linear-gradient(90deg, transparent, rgba(var(--accent-income-rgb), 0.5), transparent)",
+                backgroundColor: "var(--accent-income-bg-soft)",
+                borderColor: "var(--accent-income-border)",
+                color: "var(--accent-income-text)",
               }}
-            />
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[11px] font-bold text-slate-400 font-sans">Receitas</span>
-              <div
-                style={{
-                  willChange: "transform, opacity",
-                  backgroundColor: "var(--accent-income-bg-soft)",
-                  borderColor: "var(--accent-income-border)",
-                  color: "var(--accent-income-text)",
-                }}
-                className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+              className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+            >
+              <TrendingUp className="w-4 h-4 stroke-[2.2]" />
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-baseline gap-1 min-w-0">
+              <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
+              <span
+                className={`text-base sm:text-xl font-black font-mono tracking-tight text-white tabular-nums truncate ${
+                  isPrivate ? "opacity-50 select-none" : ""
+                }`}
               >
-                <TrendingUp className="w-4 h-4 stroke-[2.2]" />
-              </div>
+                {isPrivate ? "••••••" : formatCurrency(safeTotalIncomes)}
+              </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-baseline gap-1 min-w-0">
-                <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
-                <span
-                  className={`text-base sm:text-xl font-black font-mono tracking-tight text-white tabular-nums truncate ${
-                    isPrivate ? "opacity-50 select-none" : ""
-                  }`}
-                >
-                  {isPrivate ? "••••••" : formatCurrency(safeTotalIncomes)}
-                </span>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
-            </div>
-          </motion.div>
-        )}
+            <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
+          </div>
+        </motion.div>
 
         {/* Card 2: Despesas do Mês (Cor personalizável) */}
-        {expandedTab === "expenses" ? (
-          <div aria-hidden="true" className="min-h-[118px] sm:min-h-[132px] rounded-3xl invisible pointer-events-none" />
-        ) : (
-          <motion.div
-            layoutId="bento-card-expenses"
-            whileTap={{ scale: 0.98 }}
-            transition={BENTO_SHARED_TRANSITION}
-            style={{ borderRadius: 24, willChange: "transform, opacity" }}
-            onClick={() => {
-              if (onOpenExpensesModal) onOpenExpensesModal();
+        <motion.div
+          whileTap={{ scale: 0.98 }}
+          transition={BENTO_SHARED_TRANSITION}
+          style={{ borderRadius: 24 }}
+          onClick={() => {
+            if (onOpenExpensesModal) onOpenExpensesModal();
+          }}
+          className="bento-card-expenses bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
+          title="Clique para ver os gastos do mês"
+        >
+          <div
+            className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
+            style={{
+              background: "linear-gradient(90deg, transparent, rgba(var(--accent-expenses-rgb), 0.5), transparent)",
             }}
-            className="bento-card-expenses bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
-            title="Clique para ver os gastos do mês"
-          >
+          />
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-bold text-slate-400 font-sans">Despesas do Mês</span>
             <div
-              className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
               style={{
-                background: "linear-gradient(90deg, transparent, rgba(var(--accent-expenses-rgb), 0.5), transparent)",
+                backgroundColor: "var(--accent-expenses-bg-soft)",
+                borderColor: "var(--accent-expenses-border)",
+                color: "var(--accent-expenses-text)",
               }}
-            />
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[11px] font-bold text-slate-400 font-sans">Despesas do Mês</span>
-              <div
-                style={{
-                  willChange: "transform, opacity",
-                  backgroundColor: "var(--accent-expenses-bg-soft)",
-                  borderColor: "var(--accent-expenses-border)",
-                  color: "var(--accent-expenses-text)",
-                }}
-                className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+              className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+            >
+              <TrendingDown className="w-4 h-4 stroke-[2.2]" />
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-baseline gap-1 min-w-0">
+              <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
+              <span
+                className={`text-base sm:text-xl font-black font-mono tracking-tight text-white tabular-nums truncate ${
+                  isPrivate ? "opacity-50 select-none" : ""
+                }`}
               >
-                <TrendingDown className="w-4 h-4 stroke-[2.2]" />
-              </div>
+                {isPrivate ? "••••••" : formatCurrency(safeLeft)}
+              </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-baseline gap-1 min-w-0">
-                <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
-                <span
-                  className={`text-base sm:text-xl font-black font-mono tracking-tight text-white tabular-nums truncate ${
-                    isPrivate ? "opacity-50 select-none" : ""
-                  }`}
-                >
-                  {isPrivate ? "••••••" : formatCurrency(safeLeft)}
-                </span>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
-            </div>
-          </motion.div>
-        )}
+            <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
+          </div>
+        </motion.div>
 
         {/* Card 3: Parcelas Ativas (Roxo) */}
-        {expandedTab === "installments" ? (
-          <div aria-hidden="true" className="min-h-[118px] sm:min-h-[132px] rounded-3xl invisible pointer-events-none" />
-        ) : (
-          <motion.div
-            layoutId="bento-card-installments"
-            whileTap={{ scale: 0.98 }}
-            transition={BENTO_SHARED_TRANSITION}
-            style={{ borderRadius: 24, willChange: "transform, opacity" }}
-            onClick={() => {
-              if (onOpenPlanningModal) onOpenPlanningModal("installments");
-            }}
-            className="bg-[#0b0f17] border border-purple-500/20 hover:border-purple-500/45 p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
-            title="Clique para ver parcelas e compromissos"
-          >
-            <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-purple-400/45 to-transparent pointer-events-none" />
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[11px] font-bold text-slate-400 font-sans">Parcelas Ativas</span>
-              <div
-                style={{ willChange: "transform, opacity" }}
-                className="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/25 text-purple-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
-              >
-                <Layers className="w-4 h-4 stroke-[2.2]" />
-              </div>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-baseline gap-1 min-w-0">
-                <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
-                <span
-                  className={`text-base sm:text-xl font-black font-mono tracking-tight text-purple-300 tabular-nums truncate ${
-                    isPrivate ? "opacity-50 select-none" : ""
-                  }`}
-                >
-                  {isPrivate ? "••••••" : formatCurrency(safeInstallments)}
-                </span>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
-            </div>
-          </motion.div>
-        )}
-
-        {/* Card 4: Metas & Reservas (Cor personalizável) */}
-        {expandedTab === "planning" ? (
-          <div aria-hidden="true" className="min-h-[118px] sm:min-h-[132px] rounded-3xl invisible pointer-events-none" />
-        ) : (
-          <motion.div
-            layoutId="bento-card-planning"
-            whileTap={{ scale: 0.98 }}
-            transition={BENTO_SHARED_TRANSITION}
-            style={{ borderRadius: 24, willChange: "transform, opacity" }}
-            onClick={() => {
-              if (onOpenPlanningModal) onOpenPlanningModal("planning");
-            }}
-            className="bento-card-planning bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
-            title="Clique para ver suas metas e planejamento futuro"
-          >
+        <motion.div
+          whileTap={{ scale: 0.98 }}
+          transition={BENTO_SHARED_TRANSITION}
+          style={{ borderRadius: 24 }}
+          onClick={() => {
+            if (onOpenPlanningModal) onOpenPlanningModal("installments");
+          }}
+          className="bg-[#0b0f17] border border-purple-500/20 hover:border-purple-500/45 p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
+          title="Clique para ver parcelas e compromissos"
+        >
+          <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-purple-400/45 to-transparent pointer-events-none" />
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-bold text-slate-400 font-sans">Parcelas Ativas</span>
             <div
-              className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
-              style={{
-                background: "linear-gradient(90deg, transparent, rgba(var(--accent-planning-rgb), 0.5), transparent)",
-              }}
-            />
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[11px] font-bold text-slate-400 font-sans">Metas</span>
-              <div
-                style={{
-                  willChange: "transform, opacity",
-                  backgroundColor: "var(--accent-planning-bg-soft)",
-                  borderColor: "var(--accent-planning-border)",
-                  color: "var(--accent-planning-text)",
-                }}
-                className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+              className="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/25 text-purple-400 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+            >
+              <Layers className="w-4 h-4 stroke-[2.2]" />
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-baseline gap-1 min-w-0">
+              <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
+              <span
+                className={`text-base sm:text-xl font-black font-mono tracking-tight text-purple-300 tabular-nums truncate ${
+                  isPrivate ? "opacity-50 select-none" : ""
+                }`}
               >
-                <Target className="w-4 h-4 stroke-[2.2]" />
-              </div>
+                {isPrivate ? "••••••" : formatCurrency(safeInstallments)}
+              </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-baseline gap-1 min-w-0">
-                <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
-                <span
-                  style={isPrivate ? undefined : { color: "var(--accent-planning-text)" }}
-                  className={`text-base sm:text-xl font-black font-mono tracking-tight tabular-nums truncate ${
-                    isPrivate ? "opacity-50 select-none text-white" : ""
-                  }`}
-                >
-                  {isPrivate ? "••••••" : formatCurrency(safeRight)}
-                </span>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
+            <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
+          </div>
+        </motion.div>
+
+        {/* Card 4: Metas (Cor personalizável) */}
+        <motion.div
+          whileTap={{ scale: 0.98 }}
+          transition={BENTO_SHARED_TRANSITION}
+          style={{ borderRadius: 24 }}
+          onClick={() => {
+            if (onOpenPlanningModal) onOpenPlanningModal("planning");
+          }}
+          className="bento-card-planning bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
+          title="Clique para ver suas metas e planejamento futuro"
+        >
+          <div
+            className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
+            style={{
+              background: "linear-gradient(90deg, transparent, rgba(var(--accent-planning-rgb), 0.5), transparent)",
+            }}
+          />
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-bold text-slate-400 font-sans">Metas</span>
+            <div
+              style={{
+                backgroundColor: "var(--accent-planning-bg-soft)",
+                borderColor: "var(--accent-planning-border)",
+                color: "var(--accent-planning-text)",
+              }}
+              className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+            >
+              <Target className="w-4 h-4 stroke-[2.2]" />
             </div>
-          </motion.div>
-        )}
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-baseline gap-1 min-w-0">
+              <span className="text-[11px] font-bold font-mono text-slate-500">R$</span>
+              <span
+                style={isPrivate ? undefined : { color: "var(--accent-planning-text)" }}
+                className={`text-base sm:text-xl font-black font-mono tracking-tight tabular-nums truncate ${
+                  isPrivate ? "opacity-50 select-none text-white" : ""
+                }`}
+              >
+                {isPrivate ? "••••••" : formatCurrency(safeRight)}
+              </span>
+            </div>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-500 opacity-70 group-hover:opacity-100 shrink-0 transition-opacity" />
+          </div>
+        </motion.div>
 
         {/* Card 5: Lembretes (Versão limpa na página inicial) */}
         <motion.div
           whileTap={{ scale: 0.985 }}
           transition={BENTO_SHARED_TRANSITION}
-          style={{ borderRadius: 24, willChange: "transform, opacity" }}
+          style={{ borderRadius: 24 }}
           onClick={() => onOpenRemindersModal?.("list")}
           className={`col-span-2 lg:col-span-2 bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden ${
             activeReminders.length > 0
@@ -639,7 +616,7 @@ export default function MetricCards({
         <motion.div
           whileTap={{ scale: 0.985 }}
           transition={BENTO_SHARED_TRANSITION}
-          style={{ borderRadius: 24, willChange: "transform, opacity" }}
+          style={{ borderRadius: 24 }}
           onClick={() => onOpenCollectionsModal?.("list")}
           className={`col-span-2 lg:col-span-2 bg-[#0b0f17] border p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden ${
             pendingCollections.length > 0

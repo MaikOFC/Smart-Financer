@@ -415,54 +415,56 @@ body {
 
 /* =========================================================================
    ANIMAÇÕES DE ENTRADA DA NOVA TELA (.tela-nova, .item e .bento-icon-enter)
-   Puramente baseadas em transform + opacity com aceleração GPU (sem filter)
+   Puramente baseadas em transform + opacity leves para 60/120fps no mobile
    ========================================================================= */
 @keyframes entrar {
   from {
-    transform: translate3d(0, 20px, 0) scale(0.98);
+    transform: translate3d(0, 10px, 0);
     opacity: 0;
   }
   to {
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
     opacity: 1;
   }
 }
 
 @keyframes iconPopEnter {
   from {
-    transform: translate3d(0, 6px, 0) scale(0.86);
+    transform: scale(0.92);
     opacity: 0;
   }
   to {
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: scale(1);
     opacity: 1;
   }
 }
 
 .tela-nova {
-  animation: entrar 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
+  animation: entrar 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tela-nova .item {
-  animation: entrar 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(min(var(--i, 0), 10) * 35ms);
-  will-change: transform, opacity;
+  /* Sem stagger pesado nem múltiplas camadas will-change para fluidez no mobile */
+  animation: none;
 }
 
 .bento-icon-enter {
-  animation: iconPopEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
+  animation: iconPopEnter 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.chart-enter {
+  animation: iconPopEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: center center;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tela-nova,
   .tela-nova .item,
-  .bento-icon-enter {
+  .bento-icon-enter,
+  .chart-enter {
     animation: none !important;
     transform: none !important;
     opacity: 1 !important;
-    will-change: auto !important;
   }
 }
 

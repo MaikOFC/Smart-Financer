@@ -33,6 +33,7 @@ import {
   ListChecks,
   TrendingDown,
   Target,
+  PanelBottom,
 } from "lucide-react";
 import { isUserAdmin, ADMIN_EMAIL, ADMIN_USERNAME } from "../lib/admin";
 import { useModalBackHandler } from "../hooks/useBackNavigation";
@@ -56,6 +57,8 @@ interface AdminSettingsModalProps {
   modalMode?: "salary" | "admin";
   checklistConfig?: ChecklistConfig;
   onUpdateChecklistConfig?: (next: ChecklistConfig) => void;
+  showBottomDock?: boolean;
+  onToggleBottomDock?: (next: boolean) => void;
 }
 
 interface SystemStatus {
@@ -98,6 +101,8 @@ export default function AdminSettingsModal({
   modalMode = "salary",
   checklistConfig = { expenses: false, planning: false },
   onUpdateChecklistConfig,
+  showBottomDock = true,
+  onToggleBottomDock,
 }: AdminSettingsModalProps) {
   const isAdmin = isUserAdmin(user);
   const isSalaryOnly = modalMode === "salary" || !isAdmin;
@@ -534,6 +539,54 @@ CREATE TABLE IF NOT EXISTS public.transactions (
                         </div>
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {/* BARRA DE NAVEGAÇÃO INFERIOR */}
+                {onToggleBottomDock && (
+                  <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-5 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <div className="p-2.5 bg-indigo-500/15 text-indigo-400 rounded-xl border border-indigo-500/25 shrink-0">
+                        <PanelBottom className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-black text-white">Barra Inferior de Atalhos</h4>
+                        <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                          Exibe ou oculta a barra flutuante com os atalhos e o botão (+) na parte de baixo da tela.
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={showBottomDock}
+                      onClick={() => onToggleBottomDock(!showBottomDock)}
+                      className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer ${
+                        showBottomDock
+                          ? "bg-emerald-500/10 border-emerald-500/35"
+                          : "bg-slate-900/70 border-slate-800 hover:border-slate-700"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white">
+                          {showBottomDock ? "Barra inferior visível" : "Barra inferior oculta"}
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {showBottomDock
+                            ? "Toque para remover a barra da parte inferior"
+                            : "Toque para colocar a barra de volta na tela"}
+                        </p>
+                      </div>
+
+                      <div
+                        className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                          showBottomDock ? "bg-emerald-500 justify-end" : "bg-slate-700 justify-start"
+                        }`}
+                      >
+                        <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                      </div>
+                    </button>
                   </div>
                 )}
 

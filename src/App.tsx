@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence, LayoutGroup, MotionConfig } from "motion/react";
+import { motion, AnimatePresence, MotionConfig } from "motion/react";
 import {
   Wallet,
   Calendar,
@@ -313,6 +313,22 @@ export default function App() {
   const handleSetViewMode = (mode: "compact" | "full") => {
     setViewMode(mode);
     localStorage.setItem("smartfinancer_view_mode", mode);
+  };
+
+  // Visibilidade da barra de navegação flutuante inferior
+  const [showBottomDock, setShowBottomDock] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("smartfinancer_show_bottom_dock") !== "false";
+    } catch {
+      return true;
+    }
+  });
+
+  const handleToggleBottomDock = (next: boolean) => {
+    setShowBottomDock(next);
+    try {
+      localStorage.setItem("smartfinancer_show_bottom_dock", String(next));
+    } catch {}
   };
 
   // Modo de Aparência e Tema: "system" (Padrão do Celular), "dark" (Escuro) ou "light" (Claro)
@@ -2157,8 +2173,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <LayoutGroup id="bento-shared-expansion">
-        <div className="min-h-screen bg-slate-950 text-slate-100 font-sans pb-[max(3rem,calc(env(safe-area-inset-bottom,0px)+1.5rem))] selection:bg-indigo-500/35 selection:text-white">
+      <div className="min-h-screen bg-slate-950 text-slate-100 font-sans pb-[max(3rem,calc(env(safe-area-inset-bottom,0px)+1.5rem))] selection:bg-indigo-500/35 selection:text-white">
           {/* HEADER PRINCIPAL */}
           <header className="bg-slate-900/80 border-b border-slate-800/80 backdrop-blur-md sticky top-0 z-30 pt-[env(safe-area-inset-top,0px)]">
         <div className="max-w-7xl mx-auto px-3 py-2 sm:px-6 sm:py-3.5 lg:px-8">
@@ -2821,6 +2836,8 @@ export default function App() {
           modalMode={adminModalMode}
           checklistConfig={checklistConfig}
           onUpdateChecklistConfig={handleUpdateChecklistConfig}
+          showBottomDock={showBottomDock}
+          onToggleBottomDock={handleToggleBottomDock}
         />
 
         {/* MODAL DE BOAS-VINDAS / ONBOARDING APÓS REGISTRO */}
@@ -2867,6 +2884,8 @@ export default function App() {
           onUpdateChecklistConfig={handleUpdateChecklistConfig}
           accentColors={accentColors}
           onUpdateAccentColors={handleUpdateAccentColors}
+          showBottomDock={showBottomDock}
+          onToggleBottomDock={handleToggleBottomDock}
         />
 
         {/* MODAL DE FUNÇÕES DE TESTE (FONTE OUTFIT VS JAKARTA & MODO DE VISUALIZAÇÃO) */}
@@ -3052,90 +3071,93 @@ export default function App() {
         )}
       </main>
 
-      {/* TELAS EXPANDIDAS EM TELA INTEIRA (SHARED ELEMENT LAYOUTID) FORA DE ANCESTRAIS TRANSFORMADOS */}
-      {!fetchError && !dataLoading && currentNavTab === "income" && (
-        <IncomeSectionTab
-          selectedMonth={selectedMonth}
-          activeBudget={activeBudget}
-          defaultSalary={defaultSalary}
-          incomeConfig={incomeConfig}
-          currentMonthGains={currentMonthGainsList}
-          categories={categories}
-          onSaveIncomeConfig={handleSaveIncomeConfig}
-          onBackToHome={() => setCurrentNavTab("home")}
-          onAddExtraGain={() => {
-            setAddModalSection("left");
-            setAddModalInitialGain(true);
-            setIsAddModalOpen(true);
-          }}
-          onUpdateTransaction={handleUpdateTransaction}
-          onDeleteTransaction={handleDeleteTransaction}
-        />
-      )}
-
-      {!fetchError &&
-        !dataLoading &&
-        (currentNavTab === "expenses" ||
-          currentNavTab === "planning" ||
-          currentNavTab === "installments") && (
-          <HomeSectionTabs
-            transactions={transactions}
+      {/* TELAS EXPANDIDAS EM TELA INTEIRA COM TRANSIÇÃO LEVE EM GPU (TRANSFORM + OPACITY) */}
+      <AnimatePresence>
+        {!fetchError && !dataLoading && currentNavTab === "income" && (
+          <IncomeSectionTab
             selectedMonth={selectedMonth}
+            activeBudget={activeBudget}
+            defaultSalary={defaultSalary}
+            incomeConfig={incomeConfig}
+            currentMonthGains={currentMonthGainsList}
             categories={categories}
-            activeTab={currentNavTab as HomeSectionTab}
-            onTabChange={(tab) => setCurrentNavTab(tab)}
+            onSaveIncomeConfig={handleSaveIncomeConfig}
             onBackToHome={() => setCurrentNavTab("home")}
-            onAddTransaction={(section) => {
-              setAddModalInitialGain(false);
-              setAddModalSection(section);
+            onAddExtraGain={() => {
+              setAddModalSection("left");
+              setAddModalInitialGain(true);
               setIsAddModalOpen(true);
             }}
             onUpdateTransaction={handleUpdateTransaction}
             onDeleteTransaction={handleDeleteTransaction}
-            onDeduplicateSection={handleDeduplicateSection}
-            defaultSalary={defaultSalary}
-            onPrevMonth={handlePrevMonth}
-            onNextMonth={handleNextMonth}
-            slideDirection={slideDirection}
-            checklistConfig={checklistConfig}
-            isModalBlocked={
-              isAddModalOpen ||
-              isAdminModalOpen ||
-              isWelcomeModalOpen ||
-              isUserMenuOpen ||
-              isTestFeaturesOpen ||
-              isSharedModalOpen ||
-              isRemindersModalOpen ||
-              isCollectionsModalOpen
-            }
           />
         )}
 
+        {!fetchError &&
+          !dataLoading &&
+          (currentNavTab === "expenses" ||
+            currentNavTab === "planning" ||
+            currentNavTab === "installments") && (
+            <HomeSectionTabs
+              transactions={transactions}
+              selectedMonth={selectedMonth}
+              categories={categories}
+              activeTab={currentNavTab as HomeSectionTab}
+              onTabChange={(tab) => setCurrentNavTab(tab)}
+              onBackToHome={() => setCurrentNavTab("home")}
+              onAddTransaction={(section) => {
+                setAddModalInitialGain(false);
+                setAddModalSection(section);
+                setIsAddModalOpen(true);
+              }}
+              onUpdateTransaction={handleUpdateTransaction}
+              onDeleteTransaction={handleDeleteTransaction}
+              onDeduplicateSection={handleDeduplicateSection}
+              defaultSalary={defaultSalary}
+              onPrevMonth={handlePrevMonth}
+              onNextMonth={handleNextMonth}
+              slideDirection={slideDirection}
+              checklistConfig={checklistConfig}
+              isModalBlocked={
+                isAddModalOpen ||
+                isAdminModalOpen ||
+                isWelcomeModalOpen ||
+                isUserMenuOpen ||
+                isTestFeaturesOpen ||
+                isSharedModalOpen ||
+                isRemindersModalOpen ||
+                isCollectionsModalOpen
+              }
+            />
+          )}
+      </AnimatePresence>
+
       {/* BARRA DE NAVEGAÇÃO FLUTUANTE (DOCK) COM AS 4 ABAS (INÍCIO, DESPESAS, METAS, PARCELAS) E BOTÃO (+) INTEGRADO */}
-      <BottomNavigationDock
-        activeTab={currentNavTab}
-        onTabChange={(tab) => {
-          setCurrentNavTab(tab);
-        }}
-        onOpenAddModal={() => {
-          const section =
-            currentNavTab === "expenses"
-              ? "left"
-              : currentNavTab === "planning"
-              ? "right"
-              : currentNavTab === "installments"
-              ? "bottom_left"
-              : "left";
-          setAddModalInitialGain(currentNavTab === "income");
-          setAddModalSection(section);
-          setIsAddModalOpen(true);
-        }}
-        expensesCount={homeExpensesCount}
-        planningCount={homePlanningCount}
-        installmentsCount={homeInstallmentsCount}
-      />
+      {showBottomDock && (
+        <BottomNavigationDock
+          activeTab={currentNavTab}
+          onTabChange={(tab) => {
+            setCurrentNavTab(tab);
+          }}
+          onOpenAddModal={() => {
+            const section =
+              currentNavTab === "expenses"
+                ? "left"
+                : currentNavTab === "planning"
+                ? "right"
+                : currentNavTab === "installments"
+                ? "bottom_left"
+                : "left";
+            setAddModalInitialGain(currentNavTab === "income");
+            setAddModalSection(section);
+            setIsAddModalOpen(true);
+          }}
+          expensesCount={homeExpensesCount}
+          planningCount={homePlanningCount}
+          installmentsCount={homeInstallmentsCount}
+        />
+      )}
     </div>
-      </LayoutGroup>
     </MotionConfig>
   );
 }

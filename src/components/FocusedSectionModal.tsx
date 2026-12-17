@@ -406,22 +406,18 @@ export default function FocusedSectionModal({
                   <span className="text-[10px] bg-slate-800 text-slate-300 border border-slate-700 px-2 py-0.5 rounded-full font-medium">
                     {t.category || "Outros"}
                   </span>
-                  {type === "installments" && (
-                    <span className="text-[10px] text-slate-400 font-mono">
-                      {remainingCount > 0 ? (
-                        <>
-                          {currentNum > 0 && meta.totalInstallments > 1 && (
-                            <span className="text-purple-300 font-bold mr-1.5">
-                              Parcela {currentNum} de {meta.totalInstallments}
-                            </span>
-                          )}
-                          (Restam: {remainingCount}x)
-                        </>
-                      ) : (
-                        <span className="text-emerald-400 font-bold">✓ Quitada</span>
-                      )}
-                    </span>
-                  )}
+                  {type === "installments" &&
+                    (remainingCount === 0 || (currentNum > 0 && meta && meta.totalInstallments > 1)) && (
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {remainingCount > 0 ? (
+                          <span className="text-purple-300 font-bold">
+                            Parcela {currentNum} de {meta!.totalInstallments}
+                          </span>
+                        ) : (
+                          <span className="text-emerald-400 font-bold">✓ Quitada</span>
+                        )}
+                      </span>
+                    )}
                 </div>
               </div>
 

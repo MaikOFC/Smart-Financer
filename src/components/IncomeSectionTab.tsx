@@ -375,17 +375,13 @@ export default function IncomeSectionTab({
 
   const fgtsPercentLabel = employmentType === "apprentice" ? "2%" : "8%";
 
-  const sharedLayoutTransition = {
-    layout: { duration: 0.34, ease: [0.22, 1, 0.36, 1] as const },
-  };
-
   return (
-    <>
       <motion.section
         id="income-section-tab"
-        layoutId="bento-card-income"
-        transition={sharedLayoutTransition}
-        style={{ borderRadius: 0, willChange: "transform, opacity" }}
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 14 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         className="fixed inset-0 z-[35] bg-slate-950 overflow-y-auto overscroll-contain pb-32 sm:pb-36"
       >
         {/* Hairline superior e glow leve na cor de destaque dos ganhos */}
@@ -1322,18 +1318,17 @@ export default function IncomeSectionTab({
             </div>
           </div>
         </div>
-      </motion.section>
 
-      {/* MODAL DE DETALHE DO GANHO EXTRA */}
-      <TransactionDetailModal
-        transaction={selectedGainForDetail}
-        isOpen={Boolean(selectedGainForDetail)}
-        onClose={() => setSelectedGainForDetail(null)}
-        onUpdateTransaction={onUpdateTransaction}
-        onDeleteTransaction={onDeleteTransaction}
-        categories={categories}
-        selectedMonth={selectedMonth}
-      />
-    </>
+        {/* MODAL DE DETALHE DO GANHO EXTRA */}
+        <TransactionDetailModal
+          transaction={selectedGainForDetail}
+          isOpen={Boolean(selectedGainForDetail)}
+          onClose={() => setSelectedGainForDetail(null)}
+          onUpdateTransaction={onUpdateTransaction}
+          onDeleteTransaction={onDeleteTransaction}
+          categories={categories}
+          selectedMonth={selectedMonth}
+        />
+      </motion.section>
   );
 }

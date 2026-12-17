@@ -700,17 +700,11 @@ export default function TransactionDetailModal({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+                    <div className="grid grid-cols-3 gap-2 text-center text-xs">
                       <div className="p-2 bg-slate-900/60 rounded-xl border border-slate-800/80">
                         <p className="text-[10px] text-slate-400">Progresso</p>
                         <p className="font-mono font-bold text-purple-300 mt-0.5">
                           {currentNumber > 0 ? `${currentNumber}/${instMeta.totalInstallments}` : remainingCount === 0 ? "Concluído" : "A iniciar"}
-                        </p>
-                      </div>
-                      <div className="p-2 bg-slate-900/60 rounded-xl border border-slate-800/80">
-                        <p className="text-[10px] text-slate-400">Restam</p>
-                        <p className="font-mono font-bold text-white mt-0.5">
-                          {remainingCount}x
                         </p>
                       </div>
                       <div className="p-2 bg-slate-900/60 rounded-xl border border-slate-800/80">

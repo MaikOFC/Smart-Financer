@@ -37,7 +37,7 @@ const CATEGORY_COLORS = [
   "#c084fc", // purple
   "#f43f5e", // rose
   "#f59e0b", // amber
-  "#10b981", // emerald
+  "#fb923c", // orange
   "#06b6d4", // cyan
   "#ec4899", // pink
   "#a3e635", // lime
@@ -108,42 +108,7 @@ export default function FinanceCharts({
   const sobraMes = safeOrcamento - safeTotalDespesas;
   const sobraPositiva = Math.max(0, sobraMes);
 
-  // Fatias do gráfico de pizza dos gastos do mês (sem metas)
-  const monthlyPieData: Array<{ name: string; valor: number; fill: string; colorClass: string }> = [];
-  if (safeTotalDespesas > 0 || safeOrcamento > 0) {
-    if (monthlyInstallments > 0 && leftExpenses > 0) {
-      monthlyPieData.push({
-        name: "Despesas do Mês",
-        valor: leftExpenses,
-        fill: expensesHex,
-        colorClass: "",
-      });
-      monthlyPieData.push({
-        name: "Parcelas de Cartão",
-        valor: monthlyInstallments,
-        fill: "#c084fc",
-        colorClass: "bg-purple-500 text-purple-400",
-      });
-    } else if (safeTotalDespesas > 0) {
-      monthlyPieData.push({
-        name: "Gastos do Mês",
-        valor: safeTotalDespesas,
-        fill: expensesHex,
-        colorClass: "",
-      });
-    }
-
-    if (sobraPositiva > 0) {
-      monthlyPieData.push({
-        name: "Quanto Sobrou",
-        valor: sobraPositiva,
-        fill: "#10b981",
-        colorClass: "bg-emerald-500 text-emerald-400",
-      });
-    }
-  }
-
-  // 2. DADOS DE CATEGORIAS DO MÊS (GRÁFICO EM BARRAS)
+  // 2. DADOS DE CATEGORIAS DO MÊS (USADO NA PIZZA E NAS BARRAS)
   const categoryTotals: Record<string, number> = {};
   currentMonthTransactions.forEach((t) => {
     if (t.isDiscount) return;
@@ -168,6 +133,34 @@ export default function FinanceCharts({
       formatted: `R$ ${val.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       shortFormatted: val >= 1000 ? `${(val / 1000).toFixed(1)}k` : `${val.toFixed(0)}`,
     }));
+
+  // Fatias do gráfico de pizza: gastos por categoria + quanto sobrou (sem metas)
+  const monthlyPieData: Array<{
+    name: string;
+    valor: number;
+    fill: string;
+    isSobra?: boolean;
+    percentOfExpenses?: number;
+  }> = [];
+  if (safeTotalDespesas > 0 || safeOrcamento > 0) {
+    categoryBarData.forEach((cat) => {
+      monthlyPieData.push({
+        name: cat.name,
+        valor: cat.valor,
+        fill: cat.fill,
+        percentOfExpenses: cat.percent,
+      });
+    });
+
+    if (sobraPositiva > 0) {
+      monthlyPieData.push({
+        name: "Quanto Sobrou",
+        valor: sobraPositiva,
+        fill: "#10b981",
+        isSobra: true,
+      });
+    }
+  }
 
   // 3. DADOS DO HISTÓRICO GERAL DO ANO (GRÁFICO DE 2 LINHAS: GASTOS vs QUANTO SOBROU)
   const selectedYear = selectedMonth ? selectedMonth.substring(0, 4) : new Date().getFullYear().toString();
@@ -249,14 +242,14 @@ export default function FinanceCharts({
     return `${val}`;
   };
 
-  // Custom Tooltip para o Gráfico de Pizza dos Gastos do Mês
+  // Custom Tooltip para o Gráfico de Pizza dos Gastos do Mês por Categoria vs Sobra
   const CustomMonthPieTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
       const totalBase = Math.max(safeOrcamento, safeTotalDespesas);
       const pct = totalBase > 0 ? ((data.valor / totalBase) * 100).toFixed(1) : "0";
       return (
-        <div className="bg-slate-950/98 border border-slate-700/80 p-3 rounded-2xl shadow-2xl backdrop-blur-md text-xs font-mono min-w-[180px] space-y-1 relative z-50">
+        <div className="bg-slate-950/98 border border-slate-700/80 p-3 rounded-2xl shadow-2xl backdrop-blur-md text-xs font-mono min-w-[190px] space-y-1 relative z-50">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: data.fill }} />
             <span className="font-bold text-white">{data.name}</span>
@@ -266,9 +259,15 @@ export default function FinanceCharts({
             <span className="font-bold text-white">{formatCurrency(data.valor)}</span>
           </div>
           <div className="text-slate-400 flex justify-between gap-3 text-[11px]">
-            <span>Proporção:</span>
+            <span>{safeOrcamento > 0 ? "% da receita:" : "Proporção:"}</span>
             <span className="text-slate-200">{pct}%</span>
           </div>
+          {!data.isSobra && typeof data.percentOfExpenses === "number" && (
+            <div className="text-slate-400 flex justify-between gap-3 text-[11px]">
+              <span>% dos gastos:</span>
+              <span className="text-sky-300 font-bold">{data.percentOfExpenses.toFixed(1)}%</span>
+            </div>
+          )}
         </div>
       );
     }
@@ -278,7 +277,6 @@ export default function FinanceCharts({
   // Destaque personalizado do setor clicado/selecionado (contorno suave e arredondado que segue exatamente a curvatura do arco)
   const renderActiveShape = (props: any) => {
     const { cx, cy, innerRadius, outerRadius, startAngle, endAngle, fill } = props;
-    const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
     const strokeColor = "#ffffff";
 
     return (
@@ -300,7 +298,7 @@ export default function FinanceCharts({
           cornerRadius={8}
           style={{ pointerEvents: "none", outline: "none" }}
         />
-        {/* Arco principal ativo com cantos arredondados, borda elegante e sombra suave */}
+        {/* Arco principal ativo com cantos arredondados e borda elegante */}
         <Sector
           cx={cx}
           cy={cy}
@@ -314,12 +312,9 @@ export default function FinanceCharts({
           strokeLinejoin="round"
           strokeLinecap="round"
           cornerRadius={6}
-          className="transition-all duration-200 outline-none"
+          className="outline-none"
           style={{
             outline: "none",
-            filter: isDark
-              ? "drop-shadow(0 4px 16px rgba(0, 0, 0, 0.65))"
-              : "drop-shadow(0 4px 12px rgba(0, 0, 0, 0.25))",
             cursor: "pointer",
           }}
         />
@@ -526,8 +521,8 @@ export default function FinanceCharts({
               <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
                 {/* Donut / Pizza de Gastos do Mês */}
                 <div className="md:col-span-6 h-60 relative flex justify-center items-center">
-                  <div className="w-full h-full relative z-10">
-                    <ResponsiveContainer width="100%" height="100%">
+                  <div className="w-full h-60 relative z-10 chart-enter">
+                    <ResponsiveContainer width="100%" height={240} minWidth={0}>
                       <PieChart style={{ outline: "none" }}>
                         <Pie
                           data={monthlyPieData}
@@ -538,6 +533,7 @@ export default function FinanceCharts({
                           paddingAngle={3}
                           cornerRadius={4}
                           dataKey="valor"
+                          isAnimationActive={false}
                           activeIndex={activePieIndex !== null ? activePieIndex : undefined}
                           activeShape={renderActiveShape}
                           onClick={(_, index) => {
@@ -590,37 +586,61 @@ export default function FinanceCharts({
                   </div>
                 </div>
 
-                {/* Resumo e Indicadores do Mês (Sem Metas) */}
+                {/* Resumo e Indicadores do Mês (Categorias vs Quanto Sobrou) */}
                 <div className="md:col-span-6 space-y-2.5">
-                  {/* Card: Gastos Totais */}
-                  <div
-                    onClick={() => setActivePieIndex((prev) => (prev === 0 ? null : 0))}
-                    style={
-                      activePieIndex === 0
-                        ? {
-                            borderColor: "var(--accent-expenses-border-strong)",
-                            boxShadow: "0 0 0 2px var(--accent-expenses-border)",
-                          }
-                        : undefined
-                    }
-                    className={`p-3 rounded-2xl border transition-all cursor-pointer space-y-1 ${
-                      activePieIndex === 0
-                        ? "bg-slate-900 shadow-md scale-[1.01]"
-                        : "bg-slate-950/60 border-slate-800/80 hover:bg-slate-900/40"
-                    }`}
-                  >
+                  {/* Card: Gastos por Categoria */}
+                  <div className="p-3 rounded-2xl border bg-slate-950/60 border-slate-800/80 space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
                         <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: expensesHex }} />
-                        <span className="text-slate-300 font-medium">Gastos Totais (Despesas)</span>
+                        <span className="text-slate-300 font-medium">Gastos por Categoria</span>
                       </div>
                       <span className="font-bold font-mono text-sm" style={{ color: "var(--accent-expenses-text)" }}>
                         {formatCurrency(safeTotalDespesas)}
                       </span>
                     </div>
+
+                    {categoryBarData.length > 0 && (
+                      <div className="pt-1.5 border-t border-slate-800/50 space-y-1 max-h-40 overflow-y-auto pr-0.5">
+                        {categoryBarData.map((cat, idx) => {
+                          const totalBase = Math.max(safeOrcamento, safeTotalDespesas);
+                          const pctBase = totalBase > 0 ? (cat.valor / totalBase) * 100 : 0;
+                          const isSelected = activePieIndex === idx;
+                          return (
+                            <button
+                              key={cat.name}
+                              type="button"
+                              onClick={() => setActivePieIndex((prev) => (prev === idx ? null : idx))}
+                              className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
+                                isSelected
+                                  ? "bg-slate-800/90 ring-1 ring-slate-600 text-white"
+                                  : "hover:bg-slate-900/70 text-slate-300"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: cat.fill }}
+                                />
+                                <span className="truncate font-medium">{cat.name}</span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0 font-mono">
+                                <span className="text-[10px] text-slate-400">
+                                  {pctBase.toFixed(0)}%
+                                </span>
+                                <span className="font-bold text-slate-200">
+                                  {cat.formatted}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     {monthlyInstallments > 0 && (
-                      <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800/50 pl-4.5">
-                        <span>Despesas diretas: {formatCurrency(leftExpenses)}</span>
+                      <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-800/50">
+                        <span>Diretas: {formatCurrency(leftExpenses)}</span>
                         <span className="text-purple-300">Parcelas: {formatCurrency(monthlyInstallments)}</span>
                       </div>
                     )}
@@ -628,8 +648,12 @@ export default function FinanceCharts({
 
                   {/* Card: Quanto Sobrou */}
                   {(() => {
-                    const sobraPieIndex = monthlyPieData.findIndex((d) => d.name === "Quanto Sobrou");
+                    const sobraPieIndex = monthlyPieData.findIndex((d) => d.isSobra);
                     const isSobraSelected = sobraPieIndex !== -1 && activePieIndex === sobraPieIndex;
+                    const sobraPct =
+                      sobraPositiva > 0 && safeOrcamento > 0
+                        ? ((sobraPositiva / safeOrcamento) * 100).toFixed(0)
+                        : null;
                     return (
                       <div
                         onClick={() => {
@@ -663,7 +687,11 @@ export default function FinanceCharts({
                         <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800/50 pl-4.5">
                           <span>Status mensal:</span>
                           <span className={sobraMes >= 0 ? "text-emerald-400 font-medium" : "text-rose-400 font-medium"}>
-                            {sobraMes >= 0 ? "Superávit disponível" : "Atenção: Gastos superaram a receita"}
+                            {sobraMes >= 0
+                              ? sobraPct !== null
+                                ? `${sobraPct}% da receita livre`
+                                : "Superávit disponível"
+                              : "Atenção: Gastos superaram a receita"}
                           </span>
                         </div>
                       </div>
@@ -730,6 +758,7 @@ export default function FinanceCharts({
                       />
                       <Bar
                         dataKey="valor"
+                        isAnimationActive={false}
                         shape={renderBarShape}
                         onClick={(_, index) => {
                           setActiveBarIndex((prev) => (prev === index ? null : index));
@@ -887,6 +916,7 @@ export default function FinanceCharts({
                     type="monotone"
                     name="Gastos"
                     dataKey="gastos"
+                    isAnimationActive={false}
                     stroke={expensesHex}
                     strokeWidth={3}
                     dot={{ r: 4, fill: expensesHex, strokeWidth: 2, stroke: "#020617" }}
@@ -896,6 +926,7 @@ export default function FinanceCharts({
                     type="monotone"
                     name="Quanto Sobrou"
                     dataKey="sobra"
+                    isAnimationActive={false}
                     stroke="#10b981"
                     strokeWidth={3}
                     dot={{ r: 4, fill: "#10b981", strokeWidth: 2, stroke: "#020617" }}

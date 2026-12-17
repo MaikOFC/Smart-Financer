@@ -1116,7 +1116,7 @@ export default function TransactionTable({
                 <th className="py-3 px-3">Descrição / Detalhe</th>
                 <th className="py-3 px-3 text-right sm:text-left">Valor Parcela</th>
                 <th className="py-3 px-2 hidden sm:table-cell">Mês Quitação</th>
-                <th className="py-3 px-2 text-center hidden sm:table-cell">Parcelas Restantes</th>
+                <th className="py-3 px-2 text-center hidden sm:table-cell">Parcela / Status</th>
                 <th className="py-3 px-2 hidden sm:table-cell">Saldo Devedor</th>
                 <th className="py-3 px-2 text-right hidden sm:table-cell">Ações</th>
               </tr>
@@ -1162,7 +1162,7 @@ export default function TransactionTable({
                       className={`hover:bg-slate-800/30 transition-all text-slate-300 cursor-pointer select-none group ${
                         remainingCount > 0 ? "bg-amber-500/[0.01]" : "opacity-40"
                       }`}
-                      title="Toque para visualizar detalhes, parcelas restantes ou editar"
+                      title="Toque para visualizar detalhes ou editar"
                     >
                       {/* Descrição */}
                       <td className="py-3 px-3 font-medium">
@@ -1178,9 +1178,9 @@ export default function TransactionTable({
                         ) : (
                           <div className="flex items-center gap-2">
                             <span className="font-semibold text-white group-hover:text-emerald-300 transition-colors">{t.description}</span>
-                            {remainingCount > 0 ? (
+                            {remainingCount > 0 && currentNum > 0 && meta.totalInstallments > 1 ? (
                               <span className="inline-block sm:hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25">
-                                {currentNum > 0 && meta.totalInstallments > 1 ? `${currentNum}/${meta.totalInstallments}` : `${remainingCount}x`}
+                                {`${currentNum}/${meta.totalInstallments}`}
                               </span>
                             ) : null}
                           </div>
@@ -1218,19 +1218,18 @@ export default function TransactionTable({
                         )}
                       </td>
 
-                      {/* Parcelas Restantes (Escondido no mobile, visível no modal) */}
+                      {/* Status / Progresso da Parcela (Escondido no mobile, visível no modal) */}
                       <td className="py-3 px-2 text-center hidden sm:table-cell" onClick={(e) => e.stopPropagation()}>
                         {remainingCount > 0 ? (
-                          <div className="flex flex-col items-center gap-0.5">
-                            {currentNum > 0 && meta.totalInstallments > 1 && (
-                              <span className="text-[10px] font-bold text-purple-300">
-                                Parcela {currentNum} de {meta.totalInstallments}
-                              </span>
-                            )}
-                            <span className="inline-block px-2.5 py-0.5 bg-amber-500/10 text-amber-400 border border-amber-500/25 rounded-full font-bold font-mono text-[10px]">
-                              {remainingCount}x restantes
+                          currentNum > 0 && meta.totalInstallments > 1 ? (
+                            <span className="inline-block px-2.5 py-0.5 bg-purple-500/10 text-purple-300 border border-purple-500/25 rounded-full font-bold text-[10px]">
+                              Parcela {currentNum} de {meta.totalInstallments}
                             </span>
-                          </div>
+                          ) : (
+                            <span className="inline-block px-2.5 py-0.5 bg-amber-500/10 text-amber-400 border border-amber-500/25 rounded-full font-bold text-[10px]">
+                              Ativa
+                            </span>
+                          )
                         ) : (
                           <span className="inline-block px-2.5 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 rounded-full font-bold font-sans text-[10px]">
                             ✓ Quitada!

@@ -30,7 +30,7 @@ export default function AccountsBalanceCard({
     return {
       id: inst.id,
       title: inst.description || "Parcela",
-      subtitle: `${safeRemaining}x parcelas restantes`,
+      subtitle: "Parcela ativa no mês",
       amount: totalRemaining,
       monthly: instMonthly,
       color: "bg-purple-600",

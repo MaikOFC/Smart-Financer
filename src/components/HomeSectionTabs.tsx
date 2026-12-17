@@ -311,22 +311,17 @@ export default function HomeSectionTabs({
           backBtnClass: "back-btn-planning",
         };
 
-  const sharedLayoutTransition = {
-    layout: { duration: 0.34, ease: [0.22, 1, 0.36, 1] as const },
-  };
-
   return (
-    <>
       <motion.section
-        key={activeTab}
         id="home-section-viewer"
-        layoutId={`bento-card-${activeTab}`}
-        transition={sharedLayoutTransition}
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 14 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchCancel}
-        style={{ borderRadius: 0, willChange: "transform, opacity" }}
         className={`fixed inset-0 z-[35] bg-slate-950 overflow-y-auto overflow-x-hidden overscroll-x-none overscroll-contain pb-32 sm:pb-36 ${
           isMonthSwipeEnabled ? "touch-pan-y" : ""
         }`}
@@ -464,7 +459,7 @@ export default function HomeSectionTabs({
                   initial="enter"
                   animate="center"
                   exit="exit"
-                  transition={{ duration: 0.18, ease: [0.25, 1, 0.5, 1] }}
+                  transition={{ duration: 0.14, ease: [0.25, 1, 0.5, 1] }}
                   className="space-y-5"
                 >
             {/* BARRA DE PROGRESSO DO MODO CHECKLIST */}
@@ -742,22 +737,18 @@ export default function HomeSectionTabs({
                                 </span>
                               );
                             })()}
-                          {activeTab === "installments" && (
-                            <span className="text-[10px] text-slate-400 font-mono">
-                              {remainingCount > 0 ? (
-                                <>
-                                  {currentNum > 0 && meta && (
-                                    <span className="text-purple-300 font-bold mr-1.5">
-                                      Parcela {currentNum} de {meta.totalInstallments}
-                                    </span>
-                                  )}
-                                  (Restam: {remainingCount}x)
-                                </>
-                              ) : (
-                                <span className="text-emerald-400 font-bold">✓ Quitada</span>
-                              )}
-                            </span>
-                          )}
+                          {activeTab === "installments" &&
+                            (remainingCount === 0 || (currentNum > 0 && meta)) && (
+                              <span className="text-[10px] text-slate-400 font-mono">
+                                {remainingCount > 0 ? (
+                                  <span className="text-purple-300 font-bold">
+                                    Parcela {currentNum} de {meta!.totalInstallments}
+                                  </span>
+                                ) : (
+                                  <span className="text-emerald-400 font-bold">✓ Quitada</span>
+                                )}
+                              </span>
+                            )}
                         </div>
                       </div>
 
@@ -889,26 +880,25 @@ export default function HomeSectionTabs({
             </motion.div>
           </div>
         </div>
-      </motion.section>
 
-      {/* MODAL DE DETALHES AO CLICAR EM QUALQUER ITEM */}
-      {selectedTransactionForDetail && (
-        <TransactionDetailModal
-          transaction={
-            transactions.find((item) => item.id === selectedTransactionForDetail.id) ||
-            selectedTransactionForDetail
-          }
-          isOpen={!!selectedTransactionForDetail}
-          onClose={() => setSelectedTransactionForDetail(null)}
-          onUpdateTransaction={onUpdateTransaction}
-          onDeleteTransaction={(id) => {
-            onDeleteTransaction(id);
-            setSelectedTransactionForDetail(null);
-          }}
-          categories={categories}
-          selectedMonth={selectedMonth}
-        />
-      )}
-    </>
+        {/* MODAL DE DETALHES AO CLICAR EM QUALQUER ITEM */}
+        {selectedTransactionForDetail && (
+          <TransactionDetailModal
+            transaction={
+              transactions.find((item) => item.id === selectedTransactionForDetail.id) ||
+              selectedTransactionForDetail
+            }
+            isOpen={!!selectedTransactionForDetail}
+            onClose={() => setSelectedTransactionForDetail(null)}
+            onUpdateTransaction={onUpdateTransaction}
+            onDeleteTransaction={(id) => {
+              onDeleteTransaction(id);
+              setSelectedTransactionForDetail(null);
+            }}
+            categories={categories}
+            selectedMonth={selectedMonth}
+          />
+        )}
+      </motion.section>
   );
 }

@@ -36,6 +36,7 @@ import {
   Palette,
   Check,
   RotateCcw,
+  PanelBottom,
 } from "lucide-react";
 import { ThemeMode } from "../lib/theme";
 import { CURRENT_CLIENT_VERSION, checkServerVersion, forceReloadApp } from "../lib/updateManager";
@@ -71,6 +72,8 @@ interface UserMenuDrawerProps {
   onUpdateChecklistConfig?: (next: ChecklistConfig) => void;
   accentColors?: AccentColorsConfig;
   onUpdateAccentColors?: (next: AccentColorsConfig) => void;
+  showBottomDock?: boolean;
+  onToggleBottomDock?: (next: boolean) => void;
 }
 
 export default function UserMenuDrawer({
@@ -95,6 +98,8 @@ export default function UserMenuDrawer({
   onUpdateChecklistConfig,
   accentColors = DEFAULT_ACCENT_COLORS,
   onUpdateAccentColors,
+  showBottomDock = true,
+  onToggleBottomDock,
 }: UserMenuDrawerProps) {
   const spreadsheetInputRef = useRef<HTMLInputElement | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
@@ -854,6 +859,54 @@ export default function UserMenuDrawer({
                           </div>
                         </button>
                       </div>
+                    </div>
+                  )}
+
+                  {/* BARRA INFERIOR DE ATALHOS */}
+                  {onToggleBottomDock && (
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-800/80 space-y-2">
+                      <div className="flex items-center justify-between px-2">
+                        <div className="flex items-center gap-1.5">
+                          <PanelBottom className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                          <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                            Navegação Inferior
+                          </p>
+                        </div>
+                        <span className="text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          {showBottomDock ? "Visível" : "Oculta"}
+                        </span>
+                      </div>
+
+                      <button
+                        id="btn-toggle-bottom-dock"
+                        type="button"
+                        role="switch"
+                        aria-checked={showBottomDock}
+                        onClick={() => onToggleBottomDock(!showBottomDock)}
+                        className={`w-full flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                          showBottomDock
+                            ? "bg-emerald-50 border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/30"
+                            : "bg-slate-50 hover:bg-slate-100 border-slate-200 dark:bg-slate-950/60 dark:hover:bg-slate-900 dark:border-slate-800/80"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 block truncate">
+                            Barra flutuante inferior
+                          </span>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
+                            {showBottomDock ? "Remover barra de baixo" : "Colocar barra novamente"}
+                          </span>
+                        </div>
+                        <div
+                          className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                            showBottomDock
+                              ? "bg-emerald-500 justify-end"
+                              : "bg-slate-300 dark:bg-slate-700 justify-start"
+                          }`}
+                        >
+                          <span className="w-4 h-4 rounded-full bg-white shadow-sm block" />
+                        </div>
+                      </button>
                     </div>
                   )}
 
