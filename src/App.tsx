@@ -124,11 +124,16 @@ import {
   dispatchSystemReminderNotification,
   formatReminderShortDate,
   getActiveDueReminderKey,
+  getNotificationPermissionStatus,
   getReminderTypeLabel,
   getRepeatLabel,
   getStoredReminders,
+  isMobileDevice,
   isReminderOverdue,
+  isRunningInIframe,
+  isStandalonePwa,
   playReminderChime,
+  requestReminderNotificationPermission,
   sanitizeReminders,
   saveStoredReminders,
 } from "./utils/reminderUtils";
@@ -287,6 +292,7 @@ export default function App() {
   const [remindersModalMode, setRemindersModalMode] = useState<"list" | "create">("list");
   const [activeReminderAlerts, setActiveReminderAlerts] = useState<Reminder[]>([]);
   const dismissedReminderKeysRef = React.useRef<Set<string>>(new Set());
+  const [showMobileNotifPrompt, setShowMobileNotifPrompt] = useState(false);
 
   // Cobranças & Confirmação de Recebimento
   const [collections, setCollections] = useState<DebtCollection[]>(() => getStoredCollections(user?.id));
@@ -1151,6 +1157,59 @@ export default function App() {
       }
     }
     setActiveReminderAlerts((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  // Solicitação de permissão de notificações no Mobile / PWA
+  useEffect(() => {
+    if (!token || !user || isPasswordRecovery || recoveryUrlError) return;
+    if (!(isMobileDevice() || isStandalonePwa())) return;
+
+    const currentStatus = getNotificationPermissionStatus();
+    if (currentStatus !== "default") {
+      setShowMobileNotifPrompt(false);
+      return;
+    }
+
+    let isDismissed = false;
+    try {
+      isDismissed = localStorage.getItem("smartfin_mobile_notif_prompt_dismissed") === "1";
+    } catch {}
+
+    if (!isDismissed) {
+      setShowMobileNotifPrompt(true);
+    }
+
+    let alreadyAutoAsked = false;
+    try {
+      alreadyAutoAsked = localStorage.getItem("smartfin_mobile_notif_auto_asked") === "1";
+    } catch {}
+
+    if (!alreadyAutoAsked && !isRunningInIframe()) {
+      try {
+        localStorage.setItem("smartfin_mobile_notif_auto_asked", "1");
+      } catch {}
+      const timer = window.setTimeout(async () => {
+        const nextStatus = await requestReminderNotificationPermission();
+        if (nextStatus !== "default") {
+          setShowMobileNotifPrompt(false);
+        }
+      }, 650);
+      return () => window.clearTimeout(timer);
+    }
+  }, [token, user, isPasswordRecovery, recoveryUrlError]);
+
+  const handleAllowMobileNotifications = async () => {
+    const status = await requestReminderNotificationPermission();
+    if (status !== "default") {
+      setShowMobileNotifPrompt(false);
+    }
+  };
+
+  const handleDismissMobileNotifications = () => {
+    try {
+      localStorage.setItem("smartfin_mobile_notif_prompt_dismissed", "1");
+    } catch {}
+    setShowMobileNotifPrompt(false);
   };
 
   // Handle active budget setting for the current selected month
@@ -2572,6 +2631,52 @@ export default function App() {
           </div>
         ) : (
           <>
+            {showMobileNotifPrompt && currentNavTab === "home" && (
+              <div className="mb-4 p-4 rounded-2xl bg-slate-900/95 border border-amber-500/35 shadow-lg flex flex-col gap-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+                      <BellRing className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-white leading-tight">
+                        Permitir notificações no celular
+                      </h3>
+                      <p className="text-xs text-slate-300 mt-0.5 leading-snug">
+                        Ative para receber seus lembretes de pagamento e cobrança no horário programado.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDismissMobileNotifications}
+                    className="p-1 text-slate-400 hover:text-white cursor-pointer shrink-0"
+                    title="Fechar"
+                    aria-label="Fechar"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleAllowMobileNotifications}
+                    className="flex-1 min-h-[40px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 text-xs font-bold transition-all cursor-pointer"
+                  >
+                    Permitir notificações
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDismissMobileNotifications}
+                    className="min-h-[40px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Agora não
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* CONTEÚDO MENSAL COM ANIMAÇÃO FLUIDA DE DESLIZE */}
             <div
               aria-hidden={currentNavTab !== "home"}
