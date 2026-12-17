@@ -48,6 +48,7 @@ import { processImportFile } from "./utils/fileParser";
 import MetricCards from "./components/MetricCards";
 import TransactionTable from "./components/TransactionTable";
 import FinanceCharts from "./components/FinanceCharts";
+import FormattedAdvisorMessage from "./components/FormattedAdvisorMessage";
 import SpreadsheetUpload from "./components/SpreadsheetUpload";
 import AuthScreen from "./components/AuthScreen";
 import AddTransactionModal from "./components/AddTransactionModal";
@@ -1880,7 +1881,7 @@ export default function App() {
     setAdvisorResponse(null);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30000);
+    const timeoutId = setTimeout(() => controller.abort(), 45000);
 
     try {
       const response = await fetch("/api/ask-advisor", {
@@ -1896,6 +1897,9 @@ export default function App() {
               isInstallmentActiveInMonth(t, selectedMonth)
           ),
           budget: activeBudget,
+          gainsTotal: currentMonthGainsTotal,
+          directExpensesTotal: directLeftExpensesTotal,
+          installmentsTotal: monthlyInstallmentsTotal,
           selectedMonth,
         }),
       });
@@ -3050,12 +3054,12 @@ export default function App() {
                             <motion.div
                               initial={{ opacity: 0, y: 10 }}
                               animate={{ opacity: 1, y: 0 }}
-                              className="p-5 bg-slate-950 border border-slate-800/80 rounded-2xl max-h-64 overflow-y-auto text-xs sm:text-sm leading-relaxed text-slate-300"
+                              className="p-5 bg-slate-950 border border-slate-800/80 rounded-2xl max-h-80 sm:max-h-96 overflow-y-auto text-xs sm:text-sm leading-relaxed text-slate-300"
                             >
-                              <div className="font-bold text-indigo-400 mb-2 flex items-center gap-1 text-xs uppercase tracking-wider font-sans">
+                              <div className="font-bold text-indigo-400 mb-3 flex items-center gap-1.5 text-xs uppercase tracking-wider font-sans border-b border-slate-800/80 pb-2">
                                 <Sparkles className="w-4 h-4 text-indigo-400 animate-pulse" /> Resposta do Assessor Financeiro de IA:
                               </div>
-                              <p className="whitespace-pre-line font-sans text-slate-300">{advisorResponse}</p>
+                              <FormattedAdvisorMessage content={advisorResponse} />
                             </motion.div>
                           )}
                         </AnimatePresence>

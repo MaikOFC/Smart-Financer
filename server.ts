@@ -2,7 +2,7 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 import { 
   registerUser, 
@@ -244,11 +244,12 @@ app.get("/api/images/search", async (req, res) => {
   }
 });
 
-// Initialize Gemini API client safely
-let ai: GoogleGenAI | null = null;
-if (process.env.GEMINI_API_KEY) {
-  ai = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
+// Helper to initialize Gemini API client safely using runtime environment key
+function getAiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
     httpOptions: {
       headers: {
         "User-Agent": "aistudio-build",
@@ -789,60 +790,144 @@ app.get("/api/config", (req, res) => {
 // Candidate models in order of priority per gemini-api guidelines
 const CANDIDATE_MODELS = [
   "gemini-4-hydrogen",
-  "gemini-3.1-flash-lite",
+  "gemini-3.5-flash-lite",
 ];
 
-// Helper to call Gemini with automatic exponential backoff, timeout and model fallback
-async function callGeminiWithFallback(aiClient: GoogleGenAI, requestConfig: any): Promise<any> {
+function extractHttpErrorInfo(error: any, fallbackMsg: string): { statusCode: number; message: string } {
+  const errMessage = error?.message || String(error || "");
+  const rawStatus = error?.status || error?.code;
+
+  if (
+    rawStatus === 403 ||
+    rawStatus === "PERMISSION_DENIED" ||
+    errMessage.includes("PERMISSION_DENIED") ||
+    rawStatus === 400 && errMessage.includes("API_KEY_INVALID") ||
+    errMessage.includes("API_KEY_INVALID") ||
+    errMessage.includes("API key not valid")
+  ) {
+    return {
+      statusCode: 403,
+      message: "Chave da API Gemini inválida ou sem permissão. Verifique GEMINI_API_KEY em Settings > Secrets.",
+    };
+  }
+
+  if (
+    rawStatus === 429 ||
+    rawStatus === "RESOURCE_EXHAUSTED" ||
+    errMessage.includes("429") ||
+    errMessage.includes("RESOURCE_EXHAUSTED")
+  ) {
+    return {
+      statusCode: 429,
+      message: "Limite de requisições da API Gemini atingido no momento. Aguarde alguns instantes e tente novamente.",
+    };
+  }
+
+  if (
+    rawStatus === 503 ||
+    rawStatus === "UNAVAILABLE" ||
+    errMessage.includes("503") ||
+    errMessage.includes("high demand") ||
+    errMessage.includes("temporarily unavailable") ||
+    errMessage.includes("UNAVAILABLE") ||
+    errMessage.includes("Timeout")
+  ) {
+    return {
+      statusCode: 503,
+      message: "O serviço de IA está temporariamente sobrecarregado. Tente novamente em alguns segundos.",
+    };
+  }
+
+  return { statusCode: 500, message: fallbackMsg };
+}
+
+const modelCooldownUntil = new Map<string, number>();
+
+// Helper to call Gemini Interactions API with fast model fallback and cooldown for rate-limited models
+async function callGeminiWithFallback(
+  aiClient: GoogleGenAI,
+  requestConfig: {
+    input: any;
+    system_instruction?: string;
+    response_format?: any;
+    generation_config?: any;
+  }
+): Promise<{ output_text: string }> {
   let lastError: any = null;
+  const now = Date.now();
+  const availableModels = CANDIDATE_MODELS.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
+  const modelsToTry = availableModels.length > 0 ? availableModels : CANDIDATE_MODELS;
 
-  for (const modelName of CANDIDATE_MODELS) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        console.log(`[Gemini] Requesting model ${modelName} (attempt ${attempt + 1})...`);
-        
-        // Wrap with a 30-second timeout per attempt so large spreadsheets finish cleanly
-        const generatePromise = aiClient.models.generateContent({
-          ...requestConfig,
+  for (let i = 0; i < modelsToTry.length; i++) {
+    const modelName = modelsToTry[i];
+    const isLastModel = i === modelsToTry.length - 1;
+    const timeoutMs = isLastModel ? 20000 : 10000;
+
+    try {
+      console.log(`[Gemini] Requesting model ${modelName}...`);
+
+      const interaction: any = await aiClient.interactions.create(
+        {
           model: modelName,
-        });
-
-        const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error(`Timeout ao conectar com modelo ${modelName}`)), 30000)
-        );
-
-        const response: any = await Promise.race([generatePromise, timeoutPromise]);
-
-        if (response && response.text) {
-          console.log(`[Gemini] Model ${modelName} responded successfully.`);
-          return response;
+          input: requestConfig.input,
+          ...(requestConfig.system_instruction
+            ? { system_instruction: requestConfig.system_instruction }
+            : {}),
+          ...(requestConfig.response_format
+            ? { response_format: requestConfig.response_format }
+            : {}),
+          ...(requestConfig.generation_config
+            ? { generation_config: requestConfig.generation_config }
+            : {}),
+          store: false,
+        },
+        {
+          timeout: timeoutMs,
+          maxRetries: isLastModel ? 1 : 0,
         }
-      } catch (err: any) {
-        lastError = err;
-        const errMessage = err?.message || String(err);
-        const errStatus = err?.status || err?.code;
-        console.warn(`[Gemini] Model ${modelName} attempt ${attempt + 1} failed:`, errMessage);
+      );
 
-        const isTransient =
-          errStatus === "UNAVAILABLE" ||
-          errStatus === 503 ||
-          errStatus === "RESOURCE_EXHAUSTED" ||
-          errStatus === 429 ||
-          errMessage.includes("503") ||
-          errMessage.includes("429") ||
-          errMessage.includes("high demand") ||
-          errMessage.includes("temporarily unavailable") ||
-          errMessage.includes("UNAVAILABLE") ||
-          errMessage.includes("Timeout");
-
-        if (isTransient && attempt === 0) {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          continue;
-        }
-
-        // Move to next candidate model
-        break;
+      const outputText = interaction?.output_text?.trim();
+      if (outputText) {
+        console.log(`[Gemini] Model ${modelName} responded successfully.`);
+        return { output_text: outputText };
       }
+      throw new Error(`Resposta vazia do modelo ${modelName}`);
+    } catch (err: any) {
+      lastError = err;
+      const errMessage = err?.message || String(err);
+      const errStatus = err?.status || err?.code;
+
+      const isKeyError =
+        errStatus === 403 ||
+        errStatus === "PERMISSION_DENIED" ||
+        errMessage.includes("API_KEY_INVALID") ||
+        errMessage.includes("API key not valid");
+
+      if (isKeyError) {
+        throw err;
+      }
+
+      const isRateOrTimeout =
+        errStatus === 429 ||
+        errStatus === "RESOURCE_EXHAUSTED" ||
+        errStatus === 503 ||
+        errStatus === "UNAVAILABLE" ||
+        errMessage.includes("429") ||
+        errMessage.includes("503") ||
+        errMessage.includes("RESOURCE_EXHAUSTED") ||
+        errMessage.includes("UNAVAILABLE") ||
+        errMessage.toLowerCase().includes("timeout") ||
+        errMessage.toLowerCase().includes("timed out") ||
+        errMessage.toLowerCase().includes("abort");
+
+      if (isRateOrTimeout && !isLastModel) {
+        modelCooldownUntil.set(modelName, Date.now() + 5 * 60 * 1000);
+        console.log(`[Gemini] ${modelName} indisponível no momento; alternando para o próximo modelo.`);
+        continue;
+      }
+
+      console.log(`[Gemini] ${modelName} não pôde responder (${errMessage}); tentando próximo modelo.`);
     }
   }
 
@@ -858,9 +943,10 @@ app.post("/api/parse-spreadsheet", async (req, res) => {
       return res.status(400).json({ error: "Nenhum dado de imagem ou planilha foi fornecido para processamento." });
     }
 
+    const ai = getAiClient();
     if (!ai) {
       return res.status(500).json({
-        error: "A chave GEMINI_API_KEY não está configurada no servidor para analisar a planilha com IA.",
+        error: "A chave GEMINI_API_KEY não está configurada no servidor. Configure-a em Settings > Secrets.",
       });
     }
 
@@ -893,25 +979,26 @@ Regras importantes de extração:
 
 Retorne SOMENTE um array JSON válido de transações extraídas a partir das colunas reais da planilha.`;
 
-    const schemaConfig = {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.ARRAY,
+    const spreadsheetResponseFormat = {
+      type: "text",
+      mime_type: "application/json",
+      schema: {
+        type: "array",
         items: {
-          type: Type.OBJECT,
+          type: "object",
           properties: {
-            description: { type: Type.STRING },
-            amount: { type: Type.NUMBER },
-            date: { type: Type.STRING },
-            type: { type: Type.STRING },
-            tableSection: { type: Type.STRING },
-            category: { type: Type.STRING },
-            isOrangeHighlight: { type: Type.BOOLEAN },
-            isDiscount: { type: Type.BOOLEAN },
-            isRecurring: { type: Type.BOOLEAN },
-            totalInstallments: { type: Type.INTEGER },
-            startDate: { type: Type.STRING },
-            note: { type: Type.STRING },
+            description: { type: "string" },
+            amount: { type: "number" },
+            date: { type: "string" },
+            type: { type: "string" },
+            tableSection: { type: "string" },
+            category: { type: "string" },
+            isOrangeHighlight: { type: "boolean" },
+            isDiscount: { type: "boolean" },
+            isRecurring: { type: "boolean" },
+            totalInstallments: { type: "integer" },
+            startDate: { type: "string" },
+            note: { type: "string" },
           },
           required: ["description", "amount", "date", "type", "tableSection", "category"],
         },
@@ -919,28 +1006,32 @@ Retorne SOMENTE um array JSON válido de transações extraídas a partir das co
     };
 
     let parsedTransactions: any[] = [];
-    let response;
+    let response: { output_text: string } | undefined;
 
     if (imageBase64 && mimeType) {
-      const imagePart = {
-        inlineData: {
-          mimeType: mimeType,
-          data: imageBase64,
-        },
-      };
       response = await callGeminiWithFallback(ai, {
-        contents: [imagePart, { text: prompt }],
-        config: schemaConfig,
+        input: [
+          {
+            type: mimeType.includes("pdf") ? "document" : "image",
+            mime_type: mimeType,
+            data: imageBase64,
+          },
+          {
+            type: "text",
+            text: prompt,
+          },
+        ],
+        response_format: spreadsheetResponseFormat,
       });
     } else if (textData) {
       response = await callGeminiWithFallback(ai, {
-        contents: `Dados tabulares extraídos da planilha (as colunas estão separadas por " | "):\n\n${textData}\n\n${prompt}`,
-        config: schemaConfig,
+        input: `Dados tabulares extraídos da planilha (as colunas estão separadas por " | "):\n\n${textData}\n\n${prompt}`,
+        response_format: spreadsheetResponseFormat,
       });
     }
 
-    if (response && response.text) {
-      const cleanJson = response.text
+    if (response && response.output_text) {
+      const cleanJson = response.output_text
         .trim()
         .replace(/^```json\s*/i, "")
         .replace(/^```\s*/i, "")
@@ -957,19 +1048,13 @@ Retorne SOMENTE um array JSON válido de transações extraídas a partir das co
     res.json({ transactions: parsedTransactions });
   } catch (error: any) {
     console.error("Error parsing spreadsheet:", error);
-    const isOverload =
-      error?.message?.includes("503") ||
-      error?.message?.includes("high demand") ||
-      error?.status === "UNAVAILABLE" ||
-      error?.status === 503;
-
-    const friendlyMessage = isOverload
-      ? "O serviço de IA está com alta demanda momentânea. Realizamos tentativas automáticas. Por favor, tente enviar novamente em alguns instantes."
-      : "Ocorreu um erro ao processar a planilha. Certifique-se de que o arquivo é legível ou tente novamente.";
-
-    res.status(500).json({
-      error: friendlyMessage,
-      details: error.message,
+    const { statusCode, message } = extractHttpErrorInfo(
+      error,
+      "Ocorreu um erro ao processar a planilha. Certifique-se de que o arquivo é legível ou tente novamente."
+    );
+    res.status(statusCode).json({
+      error: message,
+      details: error?.message,
     });
   }
 });
@@ -995,48 +1080,60 @@ Extraia com alta precisão os dados deste comprovante financeiro:
 - isInstallment: true se for pagamento ou compra explicitamente parcelada, false caso contrário.
 - installmentCount: número total de parcelas se for parcelado (ex: 3), ou 1 caso contrário.`;
 
-    const receiptSchemaConfig = {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
+    const receiptResponseFormat = {
+      type: "text",
+      mime_type: "application/json",
+      schema: {
+        type: "object",
         properties: {
-          description: { type: Type.STRING },
-          amount: { type: Type.NUMBER },
-          date: { type: Type.STRING },
-          category: { type: Type.STRING },
-          tableSection: { type: Type.STRING },
-          bank: { type: Type.STRING },
-          note: { type: Type.STRING },
-          isInstallment: { type: Type.BOOLEAN },
-          installmentCount: { type: Type.NUMBER },
+          description: { type: "string" },
+          amount: { type: "number" },
+          date: { type: "string" },
+          category: { type: "string" },
+          tableSection: { type: "string" },
+          bank: { type: "string" },
+          note: { type: "string" },
+          isInstallment: { type: "boolean" },
+          installmentCount: { type: "integer" },
         },
         required: ["description", "amount", "date", "category", "tableSection"],
       },
     };
 
+    const ai = getAiClient();
     if (ai) {
       try {
-        let response;
+        let response: { output_text: string } | undefined;
         if (fileBase64 && mimeType) {
-          const filePart = {
-            inlineData: {
-              mimeType: mimeType.includes("pdf") ? "application/pdf" : mimeType,
-              data: fileBase64,
-            },
-          };
+          const isPdf = mimeType.includes("pdf");
           response = await callGeminiWithFallback(ai, {
-            contents: [filePart, { text: `${prompt}\n\nTexto adicional acompanhante: ${text || "Nenhum"}` }],
-            config: receiptSchemaConfig,
+            input: [
+              {
+                type: isPdf ? "document" : "image",
+                mime_type: isPdf ? "application/pdf" : mimeType,
+                data: fileBase64,
+              },
+              {
+                type: "text",
+                text: `${prompt}\n\nTexto adicional acompanhante: ${text || "Nenhum"}`,
+              },
+            ],
+            response_format: receiptResponseFormat,
           });
         } else if (text) {
           response = await callGeminiWithFallback(ai, {
-            contents: `Texto do comprovante:\n\n${text}\n\n${prompt}`,
-            config: receiptSchemaConfig,
+            input: `Texto do comprovante:\n\n${text}\n\n${prompt}`,
+            response_format: receiptResponseFormat,
           });
         }
 
-        if (response && response.text) {
-          const parsed = JSON.parse(response.text.trim());
+        if (response && response.output_text) {
+          const cleanJson = response.output_text
+            .trim()
+            .replace(/^```json\s*/i, "")
+            .replace(/^```\s*/i, "")
+            .replace(/\s*```$/i, "");
+          const parsed = JSON.parse(cleanJson);
           return res.json({ receipt: parsed });
         }
       } catch (aiErr: any) {
@@ -1083,52 +1180,95 @@ app.get("/share-target", (req, res) => {
 // API Endpoint for AI financial consultant advisor
 app.post("/api/ask-advisor", async (req, res) => {
   try {
+    const ai = getAiClient();
     if (!ai) {
       return res.status(500).json({
-        error: "A chave API do Gemini não está configurada no servidor. Por favor, configure as credenciais no painel de Segredos (Secrets).",
+        error: "A chave da API Gemini não está configurada no servidor. Configure-a em Settings > Secrets.",
       });
     }
 
-    const { prompt, transactions, budget, selectedMonth } = req.body;
+    const {
+      prompt,
+      transactions,
+      budget,
+      selectedMonth,
+      gainsTotal,
+      directExpensesTotal,
+      installmentsTotal,
+    } = req.body || {};
+
+    if (typeof prompt !== "string" || !prompt.trim()) {
+      return res.status(400).json({ error: "Envie uma pergunta válida para o consultor financeiro." });
+    }
+
+    const safeTransactions = Array.isArray(transactions) ? transactions : [];
+    const baseBudget = typeof budget === "number" && !isNaN(budget) ? budget : Number(budget) || 0;
+    const extraGains = typeof gainsTotal === "number" && !isNaN(gainsTotal) ? gainsTotal : 0;
+    const totalIncome = baseBudget + extraGains;
+    const directSpent = typeof directExpensesTotal === "number" && !isNaN(directExpensesTotal) ? directExpensesTotal : 0;
+    const installmentsSpent = typeof installmentsTotal === "number" && !isNaN(installmentsTotal) ? installmentsTotal : 0;
+    const totalSpent = directSpent + installmentsSpent;
+    const balanceLeft = totalIncome - totalSpent;
+
+    const sectionLabel = (sec: string) => {
+      if (sec === "left" || sec === "esquerda" || sec === "despesas") return "Despesas do Mês";
+      if (sec === "bottom_left" || sec === "parcelas") return "Parcela Ativa";
+      if (sec === "right" || sec === "direita" || sec === "metas") return "Meta / Desejo";
+      return sec || "Outros";
+    };
+
+    const formatBRL = (v: number) =>
+      `R$ ${(typeof v === "number" && !isNaN(v) ? v : 0).toLocaleString("pt-BR", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
 
     const dataContext = `
-Orçamento do mês (${selectedMonth}): R$ ${budget}
-Transações registradas:
-${transactions
-  .map(
-    (t: any) =>
-      `- ${t.description}: R$ ${t.amount} [Seção: ${t.tableSection}, Tipo: ${t.type}, Categoria: ${t.category}${
-        t.isRecurring ? ", Recorrente (todo mês)" : ""
-      }${t.isDiscount ? ", Desconto" : ""}${t.note ? `, Nota: ${t.note}` : ""}]`
-  )
-  .join("\n")}
-`;
+Mês de referência: ${selectedMonth || "Atual"}
+Receita base do mês: ${formatBRL(baseBudget)}
+Ganhos extras/descontos: ${formatBRL(extraGains)}
+Orçamento total disponível: ${formatBRL(totalIncome)}
+Total gasto no mês (Despesas + Parcelas): ${formatBRL(totalSpent)} (Diretas: ${formatBRL(directSpent)} | Parcelas: ${formatBRL(installmentsSpent)})
+Saldo restante: ${formatBRL(balanceLeft)}
 
-    const systemInstruction = `Você é um Consultor Financeiro Pessoal especializado em ajudar o usuário a controlar gastos, sugerir economias e otimizar o orçamento.
-Analise os dados financeiros fornecidos e responda à pergunta do usuário de forma amigável, clara e objetiva em português brasileiro.
-Dê conselhos práticos de economia com base nas categorias onde ele mais gasta, de preferência de forma numerada ou em tópicos bem diretos.`;
+Lançamentos do mês:
+${safeTransactions.length === 0
+  ? "Nenhum lançamento registrado neste mês."
+  : safeTransactions
+      .map(
+        (t: any) =>
+          `- ${t.description}: ${formatBRL(Number(t.amount) || 0)} [${sectionLabel(t.tableSection)}${
+            t.category ? `, Categoria: ${t.category}` : ""
+          }${t.isRecurring ? ", Recorrente" : ""}${t.isDiscount ? ", Ganho/Desconto" : ""}${
+            t.note ? `, Nota: ${t.note}` : ""
+          }]`
+      )
+      .join("\n")}
+`.trim();
+
+    const systemInstruction = `Você é um Consultor Financeiro Pessoal claro, objetivo e amigável, falando em português brasileiro.
+Regras de análise e escrita:
+1. Separe claramente o que é Gasto Real do Mês (Despesas do Mês e Parcelas Ativas) do que é Meta/Desejo (planejamento futuro, não somar metas como gasto já realizado).
+2. Escreva de forma limpa, natural e bem organizada:
+   - Use no máximo 2 ou 3 títulos curtos (ex.: "### Resumo do Mês", "### Recomendações Práticas").
+   - Use listas curtas com "-" ou numeradas ("1.", "2.") e destaque apenas os valores ou termos-chave com **negrito** quando realmente ajudar na leitura.
+   - Evite poluição visual: não exagere nos asteriscos, hashtags ou emojis e não repita introduções longas.
+3. Dê conselhos práticos e específicos baseados nas categorias e valores reais informados.`;
 
     const response = await callGeminiWithFallback(ai, {
-      contents: `Contexto dos dados do usuário:\n${dataContext}\n\nPergunta do usuário: ${prompt}`,
-      config: {
-        systemInstruction,
-      },
+      input: `Contexto financeiro do usuário:\n${dataContext}\n\nPergunta do usuário: ${prompt.trim()}`,
+      system_instruction: systemInstruction,
+      generation_config: { thinking_level: "low" },
     });
 
-    res.json({ answer: response.text });
+    res.json({ answer: response.output_text });
   } catch (error: any) {
     console.error("Error with AI Advisor:", error);
-    const isOverload =
-      error?.message?.includes("503") ||
-      error?.message?.includes("high demand") ||
-      error?.status === "UNAVAILABLE" ||
-      error?.status === 503;
-
-    const msg = isOverload
-      ? "O modelo de IA está temporariamente com alta demanda. Por favor, aguarde alguns segundos e pergunte novamente."
-      : "Erro ao consultar o assessor financeiro.";
-
-    res.status(500).json({ error: msg, details: error.message });
+    const { statusCode, message } = extractHttpErrorInfo(
+      error,
+      "Erro ao consultar o assessor financeiro."
+    );
+    res.status(statusCode).json({ error: message, details: error?.message });
   }
 });
 
