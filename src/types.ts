@@ -84,6 +84,10 @@ export interface Reminder {
   isCompleted?: boolean;
   lastNotifiedKey?: string;
   snoozedUntil?: number;
+  googleCalendarEventId?: string;
+  googleCalendarLink?: string;
+  googleCalendarSyncedAt?: string;
+  googleCalendarMinutesBefore?: number;
   createdAt: string;
 }
 

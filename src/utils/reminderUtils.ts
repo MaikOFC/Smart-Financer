@@ -50,6 +50,33 @@ export function sanitizeReminder(raw: any): Reminder | null {
       ? raw.snoozedUntil
       : undefined;
 
+  const googleCalendarEventId =
+    typeof raw.googleCalendarEventId === "string" && raw.googleCalendarEventId.trim()
+      ? raw.googleCalendarEventId.trim().slice(0, 256)
+      : undefined;
+
+  const googleCalendarLink =
+    typeof raw.googleCalendarLink === "string" &&
+    /^https:\/\//i.test(raw.googleCalendarLink.trim())
+      ? raw.googleCalendarLink.trim().slice(0, 512)
+      : undefined;
+
+  const googleCalendarSyncedAt =
+    typeof raw.googleCalendarSyncedAt === "string" && raw.googleCalendarSyncedAt.trim()
+      ? raw.googleCalendarSyncedAt.trim().slice(0, 64)
+      : undefined;
+
+  const rawMinutesBefore =
+    typeof raw.googleCalendarMinutesBefore === "number"
+      ? raw.googleCalendarMinutesBefore
+      : typeof raw.googleCalendarMinutesBefore === "string" && raw.googleCalendarMinutesBefore.trim() !== ""
+      ? parseInt(raw.googleCalendarMinutesBefore, 10)
+      : undefined;
+  const googleCalendarMinutesBefore =
+    rawMinutesBefore !== undefined && Number.isFinite(rawMinutesBefore) && rawMinutesBefore >= 0
+      ? Math.min(40320, Math.round(rawMinutesBefore))
+      : undefined;
+
   return {
     id,
     title,
@@ -66,6 +93,10 @@ export function sanitizeReminder(raw: any): Reminder | null {
         ? raw.lastNotifiedKey.trim()
         : undefined,
     snoozedUntil,
+    googleCalendarEventId,
+    googleCalendarLink,
+    googleCalendarSyncedAt,
+    googleCalendarMinutesBefore,
     createdAt:
       typeof raw.createdAt === "string" && raw.createdAt.trim()
         ? raw.createdAt

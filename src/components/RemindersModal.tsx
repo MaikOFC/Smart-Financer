@@ -5,9 +5,15 @@ import {
   BellOff,
   BellRing,
   Calendar,
+  CalendarCheck2,
+  CalendarPlus,
+  CalendarX2,
   Check,
   Clock,
   Edit3,
+  ExternalLink,
+  Loader2,
+  LogOut,
   Plus,
   Repeat,
   Trash2,
@@ -19,8 +25,21 @@ import {
   Play,
   ArrowLeft,
 } from "lucide-react";
+import { User } from "firebase/auth";
 import { Reminder, ReminderRepeat, ReminderType } from "../types";
 import { useModalBackHandler } from "../hooks/useBackNavigation";
+import GoogleSignInButton from "./GoogleSignInButton";
+import {
+  CalendarAuthError,
+  connectGoogleCalendar,
+  createCalendarEvent,
+  deleteCalendarEvent,
+  disconnectGoogleCalendar,
+  getGoogleCalendarAccessToken,
+  getMinutesBeforeLabel,
+  initGoogleCalendarAuth,
+  updateCalendarEvent,
+} from "../services/googleCalendarService";
 import {
   BrowserNotificationStatus,
   advanceReminderToNextOccurrence,
@@ -54,6 +73,29 @@ const REPEAT_OPTIONS: { value: ReminderRepeat; label: string; short: string }[] 
   { value: "monthly", label: "De mês em mês", short: "Mensal" },
 ];
 
+const CALENDAR_ALERT_OPTIONS: { value: number; label: string }[] = [
+  { value: 0, label: "No horário exato" },
+  { value: 10, label: "10 min antes" },
+  { value: 30, label: "30 min antes" },
+  { value: 60, label: "1 hora antes" },
+  { value: 1440, label: "1 dia antes" },
+];
+
+type PendingCalendarConfirm =
+  | {
+      kind: "update";
+      updatedReminder: Reminder;
+      minutesBefore: number;
+    }
+  | {
+      kind: "delete";
+      reminder: Reminder;
+    }
+  | {
+      kind: "unlink";
+      reminder: Reminder;
+    };
+
 export default function RemindersModal({
   isOpen,
   onClose,
@@ -75,7 +117,20 @@ export default function RemindersModal({
   const [date, setDate] = useState(getLocalTodayDateStr());
   const [time, setTime] = useState(getDefaultReminderTimeStr());
   const [repeat, setRepeat] = useState<ReminderRepeat>("monthly");
+  const [syncToCalendar, setSyncToCalendar] = useState(false);
+  const [calendarMinutesBefore, setCalendarMinutesBefore] = useState<number>(0);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Google Calendar auth & sync state (token is strictly cached in memory inside googleCalendarService)
+  const [googleUser, setGoogleUser] = useState<User | null>(null);
+  const [isGoogleConnected, setIsGoogleConnected] = useState(false);
+  const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
+  const [syncingKey, setSyncingKey] = useState<string | null>(null);
+  const [calendarNotice, setCalendarNotice] = useState<{
+    text: string;
+    tone: "success" | "warning" | "error";
+  } | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingCalendarConfirm | null>(null);
 
   // Notification permission state
   const [notifStatus, setNotifStatus] = useState<BrowserNotificationStatus>(() =>
@@ -84,7 +139,34 @@ export default function RemindersModal({
   const [testNotice, setTestNotice] = useState<{ text: string; tone: "success" | "warning" } | null>(null);
   const inIframe = useMemo(() => isRunningInIframe(), []);
 
-  const resetForm = () => {
+  useEffect(() => {
+    const unsubscribe = initGoogleCalendarAuth(
+      (signedInUser) => {
+        setGoogleUser(signedInUser);
+        setIsGoogleConnected(true);
+      },
+      () => {
+        setGoogleUser(null);
+        setIsGoogleConnected(false);
+      }
+    );
+    return unsubscribe;
+  }, []);
+
+  const showCalendarNotice = (
+    text: string,
+    tone: "success" | "warning" | "error" = "success",
+    durationMs = 5500
+  ) => {
+    setCalendarNotice({ text, tone });
+    if (durationMs > 0) {
+      window.setTimeout(() => {
+        setCalendarNotice((curr) => (curr?.text === text ? null : curr));
+      }, durationMs);
+    }
+  };
+
+  const resetForm = (autoEnableCalendar = isGoogleConnected) => {
     setEditingId(null);
     setType("payment");
     setTitle("");
@@ -93,6 +175,8 @@ export default function RemindersModal({
     setDate(getLocalTodayDateStr());
     setTime(getDefaultReminderTimeStr());
     setRepeat("monthly");
+    setSyncToCalendar(autoEnableCalendar);
+    setCalendarMinutesBefore(0);
     setFormError(null);
   };
 
@@ -100,8 +184,14 @@ export default function RemindersModal({
     if (isOpen) {
       setNotifStatus(getNotificationPermissionStatus());
       setTestNotice(null);
+      setPendingConfirm(null);
+      const hasToken = Boolean(getGoogleCalendarAccessToken());
+      setIsGoogleConnected(hasToken);
+      if (!hasToken) {
+        setGoogleUser(null);
+      }
       if (initialMode === "create") {
-        resetForm();
+        resetForm(hasToken);
         setView("form");
       } else {
         setView("list");
@@ -118,6 +208,144 @@ export default function RemindersModal({
     () => sortedReminders.filter((r) => r.isCompleted),
     [sortedReminders]
   );
+  const unsyncedActiveReminders = useMemo(
+    () => activeReminders.filter((r) => r.enabled && !r.googleCalendarEventId),
+    [activeReminders]
+  );
+
+  const handleConnectGoogle = async (): Promise<string | null> => {
+    setIsConnectingGoogle(true);
+    setCalendarNotice(null);
+    try {
+      const result = await connectGoogleCalendar();
+      setGoogleUser(result.user);
+      setIsGoogleConnected(true);
+      setSyncToCalendar(true);
+      showCalendarNotice(
+        `Conectado ao Google Calendar (${result.user.email || "conta Google"}).`,
+        "success"
+      );
+      return result.accessToken;
+    } catch (err: any) {
+      const code = err?.code || "";
+      if (code === "auth/popup-blocked") {
+        showCalendarNotice(
+          "Pop-up bloqueado pelo navegador. Libere pop-ups para este site e tente novamente.",
+          "warning"
+        );
+      } else if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+        showCalendarNotice("Conexão com o Google Calendar cancelada.", "warning");
+      } else {
+        showCalendarNotice(
+          err?.message || "Não foi possível conectar ao Google Calendar. Tente novamente.",
+          "error"
+        );
+      }
+      return null;
+    } finally {
+      setIsConnectingGoogle(false);
+    }
+  };
+
+  const handleDisconnectGoogle = async () => {
+    await disconnectGoogleCalendar();
+    setGoogleUser(null);
+    setIsGoogleConnected(false);
+    setSyncToCalendar(false);
+    showCalendarNotice("Google Calendar desconectado neste dispositivo.", "warning");
+  };
+
+  const handleCalendarError = (err: unknown) => {
+    if (err instanceof CalendarAuthError) {
+      setGoogleUser(null);
+      setIsGoogleConnected(false);
+      showCalendarNotice(
+        "Sua sessão do Google expirou. Conecte novamente para sincronizar.",
+        "warning"
+      );
+      return;
+    }
+    const msg = err instanceof Error ? err.message : "Erro ao comunicar com o Google Calendar.";
+    showCalendarNotice(msg, "error");
+  };
+
+  const handleSyncSingleReminder = async (rem: Reminder) => {
+    let token = getGoogleCalendarAccessToken();
+    if (!token) {
+      token = await handleConnectGoogle();
+      if (!token) return;
+    }
+
+    setSyncingKey(rem.id);
+    try {
+      const minutes = rem.googleCalendarMinutesBefore ?? 0;
+      const syncResult = await createCalendarEvent(rem, token, minutes);
+      const next = reminders.map((item) =>
+        item.id === rem.id
+          ? {
+              ...item,
+              googleCalendarEventId: syncResult.eventId,
+              googleCalendarLink: syncResult.htmlLink,
+              googleCalendarSyncedAt: syncResult.syncedAt,
+              googleCalendarMinutesBefore: syncResult.minutesBefore,
+            }
+          : item
+      );
+      onSaveReminders(next);
+      showCalendarNotice(
+        `Evento criado no Google Calendar com alerta (${getMinutesBeforeLabel(
+          syncResult.minutesBefore
+        ).toLowerCase()}).`,
+        "success"
+      );
+    } catch (err) {
+      handleCalendarError(err);
+    } finally {
+      setSyncingKey(null);
+    }
+  };
+
+  const handleSyncAllPending = async () => {
+    if (unsyncedActiveReminders.length === 0) return;
+    let token = getGoogleCalendarAccessToken();
+    if (!token) {
+      token = await handleConnectGoogle();
+      if (!token) return;
+    }
+
+    setSyncingKey("__all__");
+    try {
+      const updatedMap = new Map<string, Reminder>();
+      let syncedCount = 0;
+
+      for (const rem of unsyncedActiveReminders) {
+        const minutes = rem.googleCalendarMinutesBefore ?? 0;
+        const syncResult = await createCalendarEvent(rem, token, minutes);
+        updatedMap.set(rem.id, {
+          ...rem,
+          googleCalendarEventId: syncResult.eventId,
+          googleCalendarLink: syncResult.htmlLink,
+          googleCalendarSyncedAt: syncResult.syncedAt,
+          googleCalendarMinutesBefore: syncResult.minutesBefore,
+        });
+        syncedCount += 1;
+      }
+
+      if (syncedCount > 0) {
+        onSaveReminders(reminders.map((r) => updatedMap.get(r.id) || r));
+        showCalendarNotice(
+          `${syncedCount} lembrete${syncedCount === 1 ? "" : "s"} enviado${
+            syncedCount === 1 ? "" : "s"
+          } ao Google Calendar com notificação configurada.`,
+          "success"
+        );
+      }
+    } catch (err) {
+      handleCalendarError(err);
+    } finally {
+      setSyncingKey(null);
+    }
+  };
 
   const handleRequestNotifications = async () => {
     const status = await requestReminderNotificationPermission();
@@ -213,8 +441,60 @@ export default function RemindersModal({
     setDate(reminder.date);
     setTime(reminder.time);
     setRepeat(reminder.repeat);
+    setSyncToCalendar(Boolean(reminder.googleCalendarEventId));
+    setCalendarMinutesBefore(reminder.googleCalendarMinutesBefore ?? 0);
     setFormError(null);
     setView("form");
+  };
+
+  const applyUpdateWithCalendar = async (updatedReminder: Reminder, minutesBefore: number) => {
+    const token = getGoogleCalendarAccessToken();
+    if (!token) {
+      const next = reminders.map((r) => (r.id === updatedReminder.id ? updatedReminder : r));
+      onSaveReminders(next);
+      showCalendarNotice(
+        "Lembrete salvo no app. Conecte ao Google Calendar para atualizar o evento.",
+        "warning"
+      );
+      resetForm();
+      setView("list");
+      return;
+    }
+
+    setSyncingKey(updatedReminder.id);
+    try {
+      const syncResult = updatedReminder.googleCalendarEventId
+        ? await updateCalendarEvent(
+            updatedReminder.googleCalendarEventId,
+            updatedReminder,
+            token,
+            minutesBefore
+          )
+        : await createCalendarEvent(updatedReminder, token, minutesBefore);
+
+      const finalReminder: Reminder = {
+        ...updatedReminder,
+        googleCalendarEventId: syncResult.eventId,
+        googleCalendarLink: syncResult.htmlLink,
+        googleCalendarSyncedAt: syncResult.syncedAt,
+        googleCalendarMinutesBefore: syncResult.minutesBefore,
+      };
+      onSaveReminders(reminders.map((r) => (r.id === finalReminder.id ? finalReminder : r)));
+      showCalendarNotice(
+        "Lembrete e evento do Google Calendar atualizados com sucesso.",
+        "success"
+      );
+      resetForm();
+      setView("list");
+    } catch (err) {
+      handleCalendarError(err);
+      onSaveReminders(reminders.map((r) => (r.id === updatedReminder.id ? updatedReminder : r)));
+      resetForm();
+      setView("list");
+    } finally {
+      setSyncingKey(null);
+      setPendingConfirm(null);
+    }
   };
 
   const handleSubmitForm = async (e: React.FormEvent) => {
@@ -247,28 +527,12 @@ export default function RemindersModal({
     }
 
     if (editingId) {
-      const next = reminders.map((r) =>
-        r.id === editingId
-          ? {
-              ...r,
-              type,
-              title: cleanTitle,
-              description: description.trim() || undefined,
-              amount: parsedAmount,
-              date,
-              time,
-              repeat,
-              enabled: true,
-              isCompleted: false,
-              lastNotifiedKey: undefined,
-              snoozedUntil: undefined,
-            }
-          : r
-      );
-      onSaveReminders(next);
-    } else {
-      const created: Reminder = {
-        id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      const existing = reminders.find((r) => r.id === editingId);
+      const updatedReminder: Reminder = {
+        ...(existing || {
+          id: editingId,
+          createdAt: new Date().toISOString(),
+        }),
         type,
         title: cleanTitle,
         description: description.trim() || undefined,
@@ -278,11 +542,89 @@ export default function RemindersModal({
         repeat,
         enabled: true,
         isCompleted: false,
-        createdAt: new Date().toISOString(),
+        lastNotifiedKey: undefined,
+        snoozedUntil: undefined,
+        googleCalendarMinutesBefore: calendarMinutesBefore,
       };
-      onSaveReminders([created, ...reminders]);
+
+      // If this reminder is already linked to Google Calendar, require explicit confirmation before mutating the calendar event
+      if (existing?.googleCalendarEventId && syncToCalendar) {
+        if (!getGoogleCalendarAccessToken()) {
+          onSaveReminders(reminders.map((r) => (r.id === editingId ? updatedReminder : r)));
+          showCalendarNotice(
+            "Alterações salvas no app. Conecte o Google Calendar para atualizar o evento vinculado.",
+            "warning"
+          );
+          resetForm();
+          setView("list");
+          return;
+        }
+        setPendingConfirm({
+          kind: "update",
+          updatedReminder,
+          minutesBefore: calendarMinutesBefore,
+        });
+        return;
+      }
+
+      // If linking a previously unlinked reminder to Google Calendar
+      if (!existing?.googleCalendarEventId && syncToCalendar) {
+        await applyUpdateWithCalendar(updatedReminder, calendarMinutesBefore);
+        return;
+      }
+
+      onSaveReminders(reminders.map((r) => (r.id === editingId ? updatedReminder : r)));
+      resetForm();
+      setView("list");
+      return;
     }
 
+    let created: Reminder = {
+      id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      type,
+      title: cleanTitle,
+      description: description.trim() || undefined,
+      amount: parsedAmount,
+      date,
+      time,
+      repeat,
+      enabled: true,
+      isCompleted: false,
+      googleCalendarMinutesBefore: calendarMinutesBefore,
+      createdAt: new Date().toISOString(),
+    };
+
+    if (syncToCalendar) {
+      let token = getGoogleCalendarAccessToken();
+      if (!token) {
+        token = await handleConnectGoogle();
+      }
+      if (token) {
+        setSyncingKey(created.id);
+        try {
+          const syncResult = await createCalendarEvent(created, token, calendarMinutesBefore);
+          created = {
+            ...created,
+            googleCalendarEventId: syncResult.eventId,
+            googleCalendarLink: syncResult.htmlLink,
+            googleCalendarSyncedAt: syncResult.syncedAt,
+            googleCalendarMinutesBefore: syncResult.minutesBefore,
+          };
+          showCalendarNotice(
+            `Lembrete criado e agendado no Google Calendar (${getMinutesBeforeLabel(
+              syncResult.minutesBefore
+            ).toLowerCase()}).`,
+            "success"
+          );
+        } catch (err) {
+          handleCalendarError(err);
+        } finally {
+          setSyncingKey(null);
+        }
+      }
+    }
+
+    onSaveReminders([created, ...reminders]);
     resetForm();
     setView("list");
   };
@@ -325,7 +667,74 @@ export default function RemindersModal({
   };
 
   const handleDelete = (id: string) => {
+    const target = reminders.find((r) => r.id === id);
+    if (target?.googleCalendarEventId) {
+      setPendingConfirm({ kind: "delete", reminder: target });
+      return;
+    }
     onSaveReminders(reminders.filter((r) => r.id !== id));
+  };
+
+  const handleConfirmDelete = async (alsoRemoveFromCalendar: boolean) => {
+    if (!pendingConfirm || pendingConfirm.kind !== "delete") return;
+    const { reminder } = pendingConfirm;
+
+    if (alsoRemoveFromCalendar && reminder.googleCalendarEventId) {
+      let token = getGoogleCalendarAccessToken();
+      if (!token) {
+        token = await handleConnectGoogle();
+        if (!token) return;
+      }
+      setSyncingKey(reminder.id);
+      try {
+        await deleteCalendarEvent(reminder.googleCalendarEventId, token);
+        showCalendarNotice("Lembrete e evento do Google Calendar removidos.", "success");
+      } catch (err) {
+        handleCalendarError(err);
+        setSyncingKey(null);
+        return;
+      } finally {
+        setSyncingKey(null);
+      }
+    }
+
+    onSaveReminders(reminders.filter((r) => r.id !== reminder.id));
+    setPendingConfirm(null);
+  };
+
+  const handleConfirmUnlink = async () => {
+    if (!pendingConfirm || pendingConfirm.kind !== "unlink") return;
+    const { reminder } = pendingConfirm;
+
+    if (reminder.googleCalendarEventId) {
+      let token = getGoogleCalendarAccessToken();
+      if (!token) {
+        token = await handleConnectGoogle();
+        if (!token) return;
+      }
+      setSyncingKey(reminder.id);
+      try {
+        await deleteCalendarEvent(reminder.googleCalendarEventId, token);
+        onSaveReminders(
+          reminders.map((r) =>
+            r.id === reminder.id
+              ? {
+                  ...r,
+                  googleCalendarEventId: undefined,
+                  googleCalendarLink: undefined,
+                  googleCalendarSyncedAt: undefined,
+                }
+              : r
+          )
+        );
+        showCalendarNotice("Evento removido do Google Calendar.", "success");
+      } catch (err) {
+        handleCalendarError(err);
+      } finally {
+        setSyncingKey(null);
+        setPendingConfirm(null);
+      }
+    }
   };
 
   const formatCurrency = (val: number) =>
@@ -506,6 +915,90 @@ export default function RemindersModal({
                     </div>
                   )}
 
+                  {/* Google Calendar Integration Card */}
+                  <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div
+                          className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                            isGoogleConnected
+                              ? "bg-sky-500/10 border-sky-500/30 text-sky-400"
+                              : "bg-slate-800/80 border-slate-700 text-slate-300"
+                          }`}
+                        >
+                          {isGoogleConnected ? (
+                            <CalendarCheck2 className="w-4 h-4" />
+                          ) : (
+                            <Calendar className="w-4 h-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white">
+                            {isGoogleConnected
+                              ? "Google Calendar conectado"
+                              : "Vincular ao Google Calendar"}
+                          </p>
+                          <p className="text-[11px] text-slate-400 leading-snug truncate">
+                            {isGoogleConnected
+                              ? googleUser?.email || "Eventos e alertas ativos na sua agenda"
+                              : "Receba notificações no celular e computador na data e hora exatas."}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isGoogleConnected ? (
+                          <>
+                            {unsyncedActiveReminders.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={handleSyncAllPending}
+                                disabled={syncingKey !== null}
+                                className="min-h-[38px] px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                              >
+                                {syncingKey === "__all__" ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <CalendarPlus className="w-3.5 h-3.5" />
+                                )}
+                                <span>Sincronizar ({unsyncedActiveReminders.length})</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={handleDisconnectGoogle}
+                              title="Desconectar Google Calendar"
+                              className="min-w-[38px] min-h-[38px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <LogOut className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <GoogleSignInButton
+                            onClick={handleConnectGoogle}
+                            disabled={isConnectingGoogle}
+                            compact
+                            label={isConnectingGoogle ? "Conectando..." : "Sign in with Google"}
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    {calendarNotice && (
+                      <div
+                        className={`px-3 py-2 rounded-xl border text-[11px] font-medium ${
+                          calendarNotice.tone === "success"
+                            ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                            : calendarNotice.tone === "error"
+                            ? "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                            : "bg-amber-500/10 border-amber-500/30 text-amber-200"
+                        }`}
+                      >
+                        {calendarNotice.text}
+                      </div>
+                    )}
+                  </div>
+
                   {/* Empty state */}
                   {reminders.length === 0 ? (
                     <div className="py-10 px-4 text-center space-y-3.5 bg-slate-950/40 border border-slate-800/80 rounded-3xl">
@@ -611,6 +1104,14 @@ export default function RemindersModal({
                                             <Calendar className="w-3.5 h-3.5 text-slate-400" />
                                             {formatReminderDateTime(rem.date, rem.time)}
                                           </span>
+                                          {rem.googleCalendarEventId && (
+                                            <span className="inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-sky-400">
+                                              <CalendarCheck2 className="w-3.5 h-3.5" />
+                                              <span>
+                                                Agenda · {getMinutesBeforeLabel(rem.googleCalendarMinutesBefore)}
+                                              </span>
+                                            </span>
+                                          )}
                                         </div>
                                       </div>
                                     </div>
@@ -643,11 +1144,51 @@ export default function RemindersModal({
                                       </span>
                                     </button>
 
-                                    <div className="flex items-center gap-1">
+                                    <div className="flex items-center gap-1 flex-wrap">
+                                      {rem.googleCalendarEventId ? (
+                                        <>
+                                          {rem.googleCalendarLink && (
+                                            <a
+                                              href={rem.googleCalendarLink}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-sky-400 hover:text-sky-300 hover:bg-sky-500/10 transition-colors"
+                                              title="Abrir no Google Calendar"
+                                            >
+                                              <ExternalLink className="w-4 h-4" />
+                                            </a>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setPendingConfirm({ kind: "unlink", reminder: rem })
+                                            }
+                                            className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-amber-300 hover:bg-amber-500/10 transition-colors cursor-pointer"
+                                            title="Remover do Google Calendar"
+                                          >
+                                            <CalendarX2 className="w-4 h-4" />
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleSyncSingleReminder(rem)}
+                                          disabled={syncingKey !== null}
+                                          className="min-h-[40px] px-2.5 rounded-xl flex items-center gap-1.5 text-[11px] font-bold text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 transition-colors cursor-pointer disabled:opacity-60"
+                                          title="Adicionar ao Google Calendar com notificação"
+                                        >
+                                          {syncingKey === rem.id ? (
+                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                          ) : (
+                                            <CalendarPlus className="w-3.5 h-3.5" />
+                                          )}
+                                          <span className="hidden sm:inline">Agenda</span>
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         onClick={() => handleToggleEnabled(rem.id)}
-                                        className="min-w-[44px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                                        className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
                                         title={rem.enabled ? "Pausar lembrete" : "Reativar lembrete"}
                                       >
                                         {rem.enabled ? (
@@ -659,7 +1200,7 @@ export default function RemindersModal({
                                       <button
                                         type="button"
                                         onClick={() => openEditForm(rem)}
-                                        className="min-w-[44px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                                        className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
                                         title="Editar lembrete"
                                       >
                                         <Edit3 className="w-4 h-4" />
@@ -667,7 +1208,7 @@ export default function RemindersModal({
                                       <button
                                         type="button"
                                         onClick={() => handleDelete(rem.id)}
-                                        className="min-w-[44px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                        className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                                         title="Excluir lembrete"
                                       >
                                         <Trash2 className="w-4 h-4" />
@@ -891,6 +1432,87 @@ export default function RemindersModal({
                     </div>
                   </div>
 
+                  {/* Integração com Google Calendar */}
+                  <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                            syncToCalendar
+                              ? "bg-sky-500/15 border-sky-500/40 text-sky-400"
+                              : "bg-slate-900 border-slate-700 text-slate-400"
+                          }`}
+                        >
+                          <CalendarCheck2 className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white">
+                            Agendar no Google Calendar
+                          </p>
+                          <p className="text-[11px] text-slate-400 leading-snug">
+                            Cria evento com notificação automática na data e horário escolhidos.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={syncToCalendar}
+                        onClick={() => setSyncToCalendar((v) => !v)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                          syncToCalendar
+                            ? "bg-sky-500 border-sky-400"
+                            : "bg-slate-800 border-slate-700"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                            syncToCalendar ? "translate-x-6" : "translate-x-1"
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {syncToCalendar && (
+                      <div className="space-y-3 pt-2 border-t border-slate-800/80">
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="rem-cal-alert"
+                            className="text-[11px] font-bold text-slate-300 block"
+                          >
+                            Alerta de notificação no Google Calendar
+                          </label>
+                          <select
+                            id="rem-cal-alert"
+                            value={calendarMinutesBefore}
+                            onChange={(e) => setCalendarMinutesBefore(Number(e.target.value))}
+                            className="w-full min-h-[42px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-sky-500"
+                          >
+                            {CALENDAR_ALERT_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {!isGoogleConnected && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                            <span className="text-[11px] text-slate-300">
+                              Conecte sua conta Google para criar o evento automaticamente.
+                            </span>
+                            <GoogleSignInButton
+                              onClick={handleConnectGoogle}
+                              disabled={isConnectingGoogle}
+                              compact
+                              label={isConnectingGoogle ? "Conectando..." : "Sign in with Google"}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
                   {/* Submit Buttons */}
                   <div className="pt-2 flex items-center gap-2.5">
                     <button
@@ -905,15 +1527,162 @@ export default function RemindersModal({
                     </button>
                     <button
                       type="submit"
-                      className="flex-1 min-h-[48px] px-5 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-amber-500/20"
+                      disabled={syncingKey !== null}
+                      className="flex-1 min-h-[48px] px-5 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-amber-500/20 disabled:opacity-60"
                     >
-                      <Bell className="w-4 h-4 stroke-[2.5]" />
+                      {syncingKey !== null ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Bell className="w-4 h-4 stroke-[2.5]" />
+                      )}
                       <span>{editingId ? "Salvar alterações" : "Salvar lembrete"}</span>
                     </button>
                   </div>
                 </form>
               )}
             </div>
+
+            {/* Confirmation Overlay for Google Calendar Mutations (Update / Delete / Unlink) */}
+            <AnimatePresence>
+              {pendingConfirm && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setPendingConfirm(null)}
+                  className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+                >
+                  <motion.div
+                    initial={{ scale: 0.95, opacity: 0, y: 12 }}
+                    animate={{ scale: 1, opacity: 1, y: 0 }}
+                    exit={{ scale: 0.95, opacity: 0, y: 12 }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 shadow-2xl space-y-4"
+                  >
+                    <div className="space-y-1.5">
+                      <h3 className="text-base font-bold text-white">
+                        {pendingConfirm.kind === "update"
+                          ? "Atualizar evento no Google Calendar?"
+                          : pendingConfirm.kind === "unlink"
+                          ? "Remover do Google Calendar?"
+                          : "Excluir lembrete vinculado?"}
+                      </h3>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {pendingConfirm.kind === "update" ? (
+                          <>
+                            O evento <strong>{pendingConfirm.updatedReminder.title}</strong> será
+                            atualizado na sua agenda para{" "}
+                            <span className="font-mono">
+                              {formatReminderDateTime(
+                                pendingConfirm.updatedReminder.date,
+                                pendingConfirm.updatedReminder.time
+                              )}
+                            </span>{" "}
+                            com alerta{" "}
+                            <strong>
+                              {getMinutesBeforeLabel(pendingConfirm.minutesBefore).toLowerCase()}
+                            </strong>
+                            .
+                          </>
+                        ) : pendingConfirm.kind === "unlink" ? (
+                          <>
+                            O evento <strong>{pendingConfirm.reminder.title}</strong> será removido
+                            do Google Calendar. O lembrete continuará salvo dentro do app.
+                          </>
+                        ) : (
+                          <>
+                            O lembrete <strong>{pendingConfirm.reminder.title}</strong> também está
+                            salvo no seu Google Calendar. Deseja removê-lo da agenda?
+                          </>
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                      {pendingConfirm.kind === "update" && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={syncingKey !== null}
+                            onClick={() =>
+                              applyUpdateWithCalendar(
+                                pendingConfirm.updatedReminder,
+                                pendingConfirm.minutesBefore
+                              )
+                            }
+                            className="w-full min-h-[42px] px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            {syncingKey !== null && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                            Confirmar atualização na agenda
+                          </button>
+                          <button
+                            type="button"
+                            disabled={syncingKey !== null}
+                            onClick={() => {
+                              onSaveReminders(
+                                reminders.map((r) =>
+                                  r.id === pendingConfirm.updatedReminder.id
+                                    ? pendingConfirm.updatedReminder
+                                    : r
+                                )
+                              );
+                              setPendingConfirm(null);
+                              resetForm();
+                              setView("list");
+                            }}
+                            className="w-full min-h-[42px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            Salvar apenas no app
+                          </button>
+                        </>
+                      )}
+
+                      {pendingConfirm.kind === "unlink" && (
+                        <button
+                          type="button"
+                          disabled={syncingKey !== null}
+                          onClick={handleConfirmUnlink}
+                          className="w-full min-h-[42px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          {syncingKey !== null && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          Sim, remover da agenda
+                        </button>
+                      )}
+
+                      {pendingConfirm.kind === "delete" && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={syncingKey !== null}
+                            onClick={() => handleConfirmDelete(true)}
+                            className="w-full min-h-[42px] px-4 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            {syncingKey !== null && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                            Excluir do app e do Google Calendar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={syncingKey !== null}
+                            onClick={() => handleConfirmDelete(false)}
+                            className="w-full min-h-[42px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            Excluir apenas no app
+                          </button>
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setPendingConfirm(null)}
+                        className="w-full min-h-[40px] px-4 rounded-xl text-slate-400 hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.div>
         </motion.div>
       )}
