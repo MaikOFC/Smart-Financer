@@ -2199,8 +2199,8 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-slate-950 text-slate-100 font-sans pb-[max(3rem,calc(env(safe-area-inset-bottom,0px)+1.5rem))] selection:bg-indigo-500/35 selection:text-white">
-          {/* HEADER PRINCIPAL */}
-          <header className="bg-slate-900/80 border-b border-slate-800/80 backdrop-blur-md sticky top-0 z-30 pt-[env(safe-area-inset-top,0px)]">
+          {/* HEADER PRINCIPAL (com área superior / notificações transparente) */}
+          <header className="header-glass border-b sticky top-0 z-30 pt-[env(safe-area-inset-top,0px)]">
         <div className="max-w-7xl mx-auto px-3 py-2 sm:px-6 sm:py-3.5 lg:px-8">
           {/* LAYOUT MOBILE (md:hidden) - LINHA ÚNICA COMPACTA ESTILO BANCO DIGITAL */}
           <div className="flex items-center justify-between gap-2 md:hidden">
@@ -2458,7 +2458,7 @@ export default function App() {
             initial={{ opacity: 0, y: -20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className={`fixed top-4 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-50 p-4 rounded-2xl shadow-2xl backdrop-blur-md border flex items-start gap-3 ${
+            className={`fixed top-[max(1rem,env(safe-area-inset-top,0px))] left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-50 p-4 rounded-2xl shadow-2xl backdrop-blur-md border flex items-start gap-3 ${
               importFeedbackToast.type === "success"
                 ? "bg-emerald-950/95 border-emerald-500/50 text-emerald-100"
                 : "bg-rose-950/95 border-rose-500/50 text-rose-100"
@@ -2492,7 +2492,7 @@ export default function App() {
       {/* ALERTAS FLUTUANTES DE LEMBRETES DE PAGAMENTO / COBRANÇA NO HORÁRIO */}
       <AnimatePresence>
         {activeReminderAlerts.length > 0 && (
-          <div className="fixed top-4 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-[90] space-y-2.5 pointer-events-none">
+          <div className="fixed top-[max(1rem,env(safe-area-inset-top,0px))] left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-[90] space-y-2.5 pointer-events-none">
             {activeReminderAlerts.slice(0, 3).map((alertRem) => {
               const isCollection = alertRem.type === "collection";
               const isTestAlert = alertRem.id === "test-notification";

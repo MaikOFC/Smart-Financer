@@ -22,7 +22,7 @@ export default function BottomNavigationDock({
   installmentsCount,
 }: BottomNavigationDockProps) {
   return (
-    <div className="fixed bottom-3 sm:bottom-5 inset-x-0 z-40 pointer-events-none flex flex-col items-center justify-end px-3">
+    <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:bottom-5 inset-x-0 z-40 pointer-events-none flex flex-col items-center justify-end px-3">
       <div className="relative pointer-events-auto w-full max-w-md sm:max-w-lg">
         {/* BOTÃO FLUTUANTE DE ADIÇÃO (+) POSICIONADO ACIMA NO CENTRO DA BARRA */}
         <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-50">
@@ -32,17 +32,17 @@ export default function BottomNavigationDock({
             whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.92 }}
             onClick={onOpenAddModal}
-            className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 flex items-center justify-center font-black shadow-xl shadow-emerald-500/35 border-2 border-slate-900 cursor-pointer transition-colors group"
+            className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 flex items-center justify-center font-black shadow-xl shadow-black/30 border-2 border-white/15 cursor-pointer transition-colors group"
             title="Adicionar Novo Registro"
           >
             <Plus className="w-7 h-7 stroke-[3] text-slate-950 group-hover:rotate-90 transition-transform" />
           </motion.button>
         </div>
 
-        {/* BARRA CINZA / DARK COM AS 4 ABAS DE NAVEGAÇÃO (APENAS ÍCONES) */}
+        {/* BARRA TRANSPARENTE COM BLUR E AS 4 ABAS DE NAVEGAÇÃO (APENAS ÍCONES) */}
         <nav
           aria-label="Navegação Principal"
-          className="bg-slate-900/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 dark:border-slate-800 rounded-3xl shadow-2xl shadow-slate-950/80 px-3 py-2.5"
+          className="nav-dock-glass border rounded-3xl shadow-xl shadow-black/25 px-3 py-2.5"
         >
           <div className="grid grid-cols-4 gap-2 items-center">
             {/* ABA 1: INÍCIO */}

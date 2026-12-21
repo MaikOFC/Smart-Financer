@@ -5,15 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     
     <!-- Android / Chrome / WebView Status Bar & Navigation Bar Colors -->
-    <meta name="theme-color" content="#020617" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#020617" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#020617" />
+    <meta name="theme-color" content="#1d2026" />
     <meta name="color-scheme" content="dark" />
     
     <!-- WebApp & Android APK Support -->
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="msapplication-navbutton-color" content="#020617" />
-    <meta name="msapplication-TileColor" content="#020617" />
+    <meta name="msapplication-navbutton-color" content="#1d2026" />
+    <meta name="msapplication-TileColor" content="#1d2026" />
     
     <!-- iOS Status Bar & Safe Area -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -78,6 +76,11 @@
           } else {
             root.classList.remove('mono-theme');
           }
+          var barColor = isDark ? (isMono ? '#1d2026' : '#0c1015') : '#f8fafc';
+          var metaColors = document.querySelectorAll('meta[name="theme-color"], meta[name="msapplication-navbutton-color"], meta[name="msapplication-TileColor"]');
+          for (var i = 0; i < metaColors.length; i++) {
+            metaColors[i].setAttribute('content', barColor);
+          }
           var font = localStorage.getItem('smartfinancer_app_font') || 'outfit';
           var fontFamily = font === 'plus-jakarta-sans' 
             ? "'Plus Jakarta Sans', sans-serif" 
@@ -96,7 +99,7 @@
         color: #f8fafc;
       }
       html.dark.mono-theme, html.dark.mono-theme body, html.dark.mono-theme #root {
-        background-color: #181b20 !important;
+        background-color: #1d2026 !important;
         color: #f1f5f9;
       }
       html.light, html.light body, html.light #root {

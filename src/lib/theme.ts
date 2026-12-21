@@ -45,13 +45,15 @@ export function applyTheme(mode: ThemeMode): ResolvedTheme {
     root.style.colorScheme = "light";
   }
 
-  // Atualizar a meta tag theme-color para a barra de status do celular
-  const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+  // Atualizar meta tags da barra de status e navegação do celular
   const isSoftDarkGray = root.classList.contains("mono-theme");
-  const targetColor = resolved === "dark" ? (isSoftDarkGray ? "#181b20" : "#0c1015") : "#f8fafc";
-  if (metaThemeColor) {
-    metaThemeColor.setAttribute("content", targetColor);
-  }
+  const targetColor = resolved === "dark" ? (isSoftDarkGray ? "#1d2026" : "#0c1015") : "#f8fafc";
+  const metaTags = document.querySelectorAll(
+    'meta[name="theme-color"], meta[name="msapplication-navbutton-color"], meta[name="msapplication-TileColor"]'
+  );
+  metaTags.forEach((tag) => {
+    tag.setAttribute("content", targetColor);
+  });
 
   return resolved;
 }
