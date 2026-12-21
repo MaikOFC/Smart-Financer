@@ -228,13 +228,27 @@ export default function RemindersModal({
       return result.accessToken;
     } catch (err: any) {
       const code = err?.code || "";
-      if (code === "auth/popup-blocked") {
+      const currentHost =
+        typeof window !== "undefined" ? window.location.hostname : "este domínio";
+      if (code === "auth/unauthorized-domain") {
+        showCalendarNotice(
+          `Domínio não autorizado (${currentHost}). No Firebase Console, acesse Authentication → Settings → Authorized domains e adicione "${currentHost}".`,
+          "error",
+          0
+        );
+      } else if (code === "auth/popup-blocked") {
         showCalendarNotice(
           "Pop-up bloqueado pelo navegador. Libere pop-ups para este site e tente novamente.",
           "warning"
         );
       } else if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
         showCalendarNotice("Conexão com o Google Calendar cancelada.", "warning");
+      } else if (code === "auth/operation-not-allowed") {
+        showCalendarNotice(
+          "O login com Google não está ativado no Firebase Console (Authentication → Sign-in method).",
+          "error",
+          0
+        );
       } else {
         showCalendarNotice(
           err?.message || "Não foi possível conectar ao Google Calendar. Tente novamente.",
@@ -938,10 +952,10 @@ export default function RemindersModal({
                               ? "Google Calendar conectado"
                               : "Vincular ao Google Calendar"}
                           </p>
-                          <p className="text-[11px] text-slate-400 leading-snug truncate">
+                          <p className="text-[11px] text-slate-400 leading-snug break-words">
                             {isGoogleConnected
                               ? googleUser?.email || "Eventos e alertas ativos na sua agenda"
-                              : "Receba notificações no celular e computador na data e hora exatas."}
+                              : "Alertas na data e hora exatas na sua agenda."}
                           </p>
                         </div>
                       </div>
@@ -1507,6 +1521,20 @@ export default function RemindersModal({
                               compact
                               label={isConnectingGoogle ? "Conectando..." : "Sign in with Google"}
                             />
+                          </div>
+                        )}
+
+                        {calendarNotice && (
+                          <div
+                            className={`px-3 py-2 rounded-xl border text-[11px] font-medium leading-relaxed break-words ${
+                              calendarNotice.tone === "success"
+                                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                                : calendarNotice.tone === "error"
+                                ? "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                                : "bg-amber-500/10 border-amber-500/30 text-amber-200"
+                            }`}
+                          >
+                            {calendarNotice.text}
                           </div>
                         )}
                       </div>

@@ -919,7 +919,7 @@ export default function FinanceCharts({
                     isAnimationActive={false}
                     stroke={expensesHex}
                     strokeWidth={3}
-                    dot={{ r: 4, fill: expensesHex, strokeWidth: 2, stroke: "#020617" }}
+                    dot={{ r: 4, fill: expensesHex, strokeWidth: 2, stroke: "#181b20" }}
                     activeDot={{ r: 6, fill: expensesActiveHex, stroke: "#ffffff", strokeWidth: 2 }}
                   />
                   <Line
@@ -929,7 +929,7 @@ export default function FinanceCharts({
                     isAnimationActive={false}
                     stroke="#10b981"
                     strokeWidth={3}
-                    dot={{ r: 4, fill: "#10b981", strokeWidth: 2, stroke: "#020617" }}
+                    dot={{ r: 4, fill: "#10b981", strokeWidth: 2, stroke: "#181b20" }}
                     activeDot={{ r: 6, fill: "#34d399", stroke: "#ffffff", strokeWidth: 2 }}
                   />
                 </LineChart>

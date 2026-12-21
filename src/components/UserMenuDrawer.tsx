@@ -72,6 +72,8 @@ interface UserMenuDrawerProps {
   onUpdateChecklistConfig?: (next: ChecklistConfig) => void;
   accentColors?: AccentColorsConfig;
   onUpdateAccentColors?: (next: AccentColorsConfig) => void;
+  isMonochromeTheme?: boolean;
+  onToggleMonochromeTheme?: (enabled: boolean) => void;
   showBottomDock?: boolean;
   onToggleBottomDock?: (next: boolean) => void;
 }
@@ -98,6 +100,8 @@ export default function UserMenuDrawer({
   onUpdateChecklistConfig,
   accentColors = DEFAULT_ACCENT_COLORS,
   onUpdateAccentColors,
+  isMonochromeTheme = false,
+  onToggleMonochromeTheme,
   showBottomDock = true,
   onToggleBottomDock,
 }: UserMenuDrawerProps) {
@@ -489,6 +493,44 @@ export default function UserMenuDrawer({
                             </button>
                           )}
                         </div>
+
+                        {onToggleMonochromeTheme && (
+                          <button
+                            id="btn-toggle-monochrome-theme"
+                            type="button"
+                            role="switch"
+                            aria-checked={isMonochromeTheme}
+                            onClick={() => onToggleMonochromeTheme(!isMonochromeTheme)}
+                            className={`w-full flex items-center justify-between gap-3 p-3 rounded-xl border transition-all text-left cursor-pointer ${
+                              isMonochromeTheme
+                                ? "bg-slate-200/90 dark:bg-slate-800 border-slate-400 dark:border-slate-500 shadow-sm"
+                                : "bg-white hover:bg-slate-100/80 dark:bg-slate-900/90 dark:hover:bg-slate-800/80 border-slate-200 dark:border-slate-800"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="w-7 h-7 rounded-lg border border-slate-300 dark:border-slate-600 bg-[#22262d] flex items-center justify-center shrink-0">
+                                <span className="w-3.5 h-3.5 rounded-full bg-[#3f4552] border border-white/25" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  Cinza Moderno (Sem Degradê)
+                                </p>
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+                                  Fundo cinza escuro fosco sem degradês, mantendo todas as cores
+                                </p>
+                              </div>
+                            </div>
+                            <div
+                              className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                                isMonochromeTheme
+                                  ? "bg-emerald-500 justify-end"
+                                  : "bg-slate-300 dark:bg-slate-700 justify-start"
+                              }`}
+                            >
+                              <span className="w-4 h-4 rounded-full bg-white shadow-sm block" />
+                            </div>
+                          </button>
+                        )}
 
                         <div className="space-y-2.5">
                           {renderColorGroup(

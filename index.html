@@ -72,6 +72,12 @@
             root.classList.add('light');
             root.style.colorScheme = 'light';
           }
+          var isMono = localStorage.getItem('smartfinancer_monochrome_theme') === 'true';
+          if (isMono) {
+            root.classList.add('mono-theme');
+          } else {
+            root.classList.remove('mono-theme');
+          }
           var font = localStorage.getItem('smartfinancer_app_font') || 'outfit';
           var fontFamily = font === 'plus-jakarta-sans' 
             ? "'Plus Jakarta Sans', sans-serif" 
@@ -88,6 +94,10 @@
       html.dark, html.dark body, html.dark #root {
         background-color: #020617 !important;
         color: #f8fafc;
+      }
+      html.dark.mono-theme, html.dark.mono-theme body, html.dark.mono-theme #root {
+        background-color: #181b20 !important;
+        color: #f1f5f9;
       }
       html.light, html.light body, html.light #root {
         background-color: #f8fafc !important;

@@ -582,3 +582,125 @@ body {
   box-shadow: 0 0 0 1px rgba(var(--accent-income-rgb), 0.32) !important;
 }
 
+/* =========================================================================
+   CINZA MODERNO (SEM DEGRADÊ E SEM PRETO INTENSO)
+   Mantém todas as cores de destaque intactas, remove degradês/brilhos e
+   substitui os fundos quase pretos por tons modernos de cinza escuro.
+   ========================================================================= */
+html.dark.mono-theme {
+  color-scheme: dark;
+  background-color: #181b20 !important;
+}
+
+html.dark.mono-theme body,
+html.dark.mono-theme #root {
+  background-color: #181b20 !important;
+}
+
+/* Fundo base principal (substitui o preto #020617 / #0c1015 por grafite moderno) */
+html.dark.mono-theme .bg-slate-950,
+html.dark.mono-theme [class*="bg-slate-950"] {
+  background-color: #181b20 !important;
+}
+
+/* Cards e superfícies principais (cinza escuro fosco e elegante) */
+html.dark.mono-theme .bg-slate-900,
+html.dark.mono-theme [class*="bg-slate-900"],
+html.dark.mono-theme [class*="bg-[#0b0f17]"],
+html.dark.mono-theme [class*="bg-[#0b1017]"] {
+  background-color: #22262d !important;
+}
+
+/* Superfícies internas, chips e botões secundários */
+html.dark.mono-theme .bg-slate-800,
+html.dark.mono-theme [class*="bg-slate-800"] {
+  background-color: #2c313a !important;
+}
+
+/* Bordas suaves em grafite */
+html.dark.mono-theme .border-slate-800,
+html.dark.mono-theme [class*="border-slate-800"] {
+  border-color: #323742 !important;
+}
+
+html.dark.mono-theme .border-slate-700,
+html.dark.mono-theme [class*="border-slate-700"] {
+  border-color: #3f4552 !important;
+}
+
+/* Hover refinado sem escurecer para preto */
+html.dark.mono-theme .hover\:bg-slate-900:hover,
+html.dark.mono-theme [class*="hover:bg-slate-900"]:hover {
+  background-color: #272c35 !important;
+}
+
+html.dark.mono-theme .hover\:bg-slate-800:hover,
+html.dark.mono-theme [class*="hover:bg-slate-800"]:hover {
+  background-color: #343a46 !important;
+}
+
+/* Remove sombras pretas muito pesadas */
+html.dark.mono-theme .shadow-black\/40 {
+  --tw-shadow-color: rgba(0, 0, 0, 0.22) !important;
+}
+
+/* Remove todos os degradês, hairlines coloridos e glows (mantendo as cores sólidas) */
+html.mono-theme [class*="bg-gradient-to"] {
+  background-image: none !important;
+}
+
+html.dark.mono-theme [class*="bg-gradient-to"]:not(.h-full) {
+  background-color: #22262d;
+}
+
+html.dark.mono-theme [class*="bg-gradient-to"].h-full {
+  background-color: var(--accent-income, #10b981);
+}
+
+html.light.mono-theme [class*="bg-gradient-to"]:not(.h-full) {
+  background-color: #ffffff;
+}
+
+html.light.mono-theme [class*="bg-gradient-to"].h-full {
+  background-color: var(--accent-income, #10b981);
+}
+
+html.mono-theme .hero-glow-accent,
+html.mono-theme .mono-hairline {
+  display: none !important;
+  opacity: 0 !important;
+}
+
+html.mono-theme .hero-dot-glow {
+  box-shadow: none !important;
+}
+
+/* Mantém a borda do status sem neon exagerado em ambos os modos */
+html.dark.mono-theme .bg-slate-950\/90,
+html.dark.mono-theme .bg-slate-950\/80,
+html.dark.mono-theme .bg-slate-950\/70,
+html.dark.mono-theme .bg-slate-950\/60,
+html.dark.mono-theme .bg-slate-950\/50,
+html.dark.mono-theme .bg-slate-950\/40 {
+  background-color: #1c2026 !important;
+}
+
+html.dark.mono-theme .bg-slate-900\/90,
+html.dark.mono-theme .bg-slate-900\/80,
+html.dark.mono-theme .bg-slate-900\/70,
+html.dark.mono-theme .bg-slate-900\/60,
+html.dark.mono-theme .bg-slate-900\/40 {
+  background-color: #252932 !important;
+}
+
+html.dark.mono-theme .bg-slate-800\/90,
+html.dark.mono-theme .bg-slate-800\/80,
+html.dark.mono-theme .bg-slate-800\/70,
+html.dark.mono-theme .bg-slate-800\/60,
+html.dark.mono-theme .bg-slate-800\/50,
+html.dark.mono-theme .bg-slate-800\/40 {
+  background-color: #2f343e !important;
+}
+
+
+

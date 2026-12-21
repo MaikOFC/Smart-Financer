@@ -143,7 +143,7 @@ export default function MetricCards({
         className="relative overflow-hidden rounded-3xl border border-slate-800/90 bg-gradient-to-b from-[#0f1420] via-[#0c1017] to-[#090d14] p-5 sm:p-7 shadow-xl shadow-black/40 transition-all duration-300 group hover:border-slate-700"
       >
         {/* Hairline metálico superior com gradiente sutil esmeralda/ultravioleta */}
-        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-purple-500/35 via-emerald-400/35 to-transparent pointer-events-none" />
+        <div className="mono-hairline absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-purple-500/35 via-emerald-400/35 to-transparent pointer-events-none" />
 
         {/* Glow atmosférico suave no fundo (radial-gradient sem filter blur) */}
         <div
@@ -153,7 +153,7 @@ export default function MetricCards({
               ? "radial-gradient(circle, rgba(16,185,129,0.16) 0%, transparent 70%)"
               : "radial-gradient(circle, rgba(244,63,94,0.16) 0%, transparent 70%)",
           }}
-          className="absolute -top-24 -right-24 w-64 h-64 rounded-full pointer-events-none"
+          className="hero-glow-accent absolute -top-24 -right-24 w-64 h-64 rounded-full pointer-events-none"
         />
 
         {/* Linha Superior: Rótulo + Status de Saúde + Controles Táteis */}
@@ -174,7 +174,7 @@ export default function MetricCards({
               </span>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  className={`hero-dot-glow w-1.5 h-1.5 rounded-full shrink-0 ${
                     isHealthy ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" : "bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.8)]"
                   }`}
                 />
@@ -374,7 +374,7 @@ export default function MetricCards({
           title="Clique para abrir a aba de Receita (Mensalista ou Horista)"
         >
           <div
-            className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
+            className="mono-hairline absolute inset-x-0 top-0 h-[1px] pointer-events-none"
             style={{
               background: "linear-gradient(90deg, transparent, rgba(var(--accent-income-rgb), 0.5), transparent)",
             }}
@@ -419,7 +419,7 @@ export default function MetricCards({
           title="Clique para ver os gastos do mês"
         >
           <div
-            className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
+            className="mono-hairline absolute inset-x-0 top-0 h-[1px] pointer-events-none"
             style={{
               background: "linear-gradient(90deg, transparent, rgba(var(--accent-expenses-rgb), 0.5), transparent)",
             }}
@@ -463,7 +463,7 @@ export default function MetricCards({
           className="bg-[#0b0f17] border border-purple-500/20 hover:border-purple-500/45 p-4 sm:p-5 flex flex-col justify-between transition-[border-color] duration-150 shadow-sm cursor-pointer group relative overflow-hidden"
           title="Clique para ver parcelas e compromissos"
         >
-          <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-purple-400/45 to-transparent pointer-events-none" />
+          <div className="mono-hairline absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-purple-400/45 to-transparent pointer-events-none" />
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] font-bold text-slate-400 font-sans">Parcelas Ativas</span>
             <div
@@ -499,7 +499,7 @@ export default function MetricCards({
           title="Clique para ver suas metas e planejamento futuro"
         >
           <div
-            className="absolute inset-x-0 top-0 h-[1px] pointer-events-none"
+            className="mono-hairline absolute inset-x-0 top-0 h-[1px] pointer-events-none"
             style={{
               background: "linear-gradient(90deg, transparent, rgba(var(--accent-planning-rgb), 0.5), transparent)",
             }}
@@ -546,7 +546,7 @@ export default function MetricCards({
           }`}
           title="Clique para gerenciar lembretes"
         >
-          <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-400/45 to-transparent pointer-events-none" />
+          <div className="mono-hairline absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-400/45 to-transparent pointer-events-none" />
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -625,7 +625,7 @@ export default function MetricCards({
           }`}
           title="Clique para abrir cobranças e confirmar pagamentos recebidos"
         >
-          <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-teal-400/45 to-transparent pointer-events-none" />
+          <div className="mono-hairline absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-teal-400/45 to-transparent pointer-events-none" />
 
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">

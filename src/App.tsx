@@ -79,8 +79,11 @@ import {
 } from "./utils/checklistUtils";
 import {
   applyAccentColors,
+  applyMonochromeTheme,
   getStoredAccentColors,
+  getStoredMonochromeTheme,
   saveStoredAccentColors,
+  saveStoredMonochromeTheme,
   sanitizeAccentColors,
 } from "./utils/accentColors";
 import { isUserAdmin, ADMIN_EMAIL, ADMIN_USERNAME } from "./lib/admin";
@@ -340,17 +343,25 @@ export default function App() {
     getStoredAccentColors(user?.id)
   );
 
+  // Tema Neutro / Monocromático (remove degradês e cores de destaque)
+  const [isMonochromeTheme, setIsMonochromeTheme] = useState<boolean>(() =>
+    getStoredMonochromeTheme(user?.id)
+  );
+
   useEffect(() => {
     setAccentColors(getStoredAccentColors(user?.id));
+    setIsMonochromeTheme(getStoredMonochromeTheme(user?.id));
   }, [user?.id]);
 
   useEffect(() => {
+    applyMonochromeTheme(isMonochromeTheme);
     const resolved = applyTheme(themeMode);
     applyAccentColors(accentColors, resolved);
 
     if (themeMode === "system" && typeof window !== "undefined" && window.matchMedia) {
       const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
       const handleMediaChange = () => {
+        applyMonochromeTheme(isMonochromeTheme);
         const nextResolved = applyTheme("system");
         applyAccentColors(accentColors, nextResolved);
       };
@@ -363,11 +374,20 @@ export default function App() {
         return () => (mediaQuery as any).removeListener(handleMediaChange);
       }
     }
-  }, [themeMode, accentColors]);
+  }, [themeMode, accentColors, isMonochromeTheme]);
 
   const handleSetThemeMode = (mode: ThemeMode) => {
     setThemeMode(mode);
+    applyMonochromeTheme(isMonochromeTheme);
     const resolved = saveThemeMode(mode);
+    applyAccentColors(accentColors, resolved);
+  };
+
+  const handleToggleMonochromeTheme = (enabled: boolean) => {
+    setIsMonochromeTheme(enabled);
+    saveStoredMonochromeTheme(enabled, user?.id);
+    applyMonochromeTheme(enabled);
+    const resolved = applyTheme(themeMode);
     applyAccentColors(accentColors, resolved);
   };
 
@@ -393,7 +413,8 @@ export default function App() {
     const sanitized = sanitizeAccentColors(next);
     setAccentColors(sanitized);
     saveStoredAccentColors(sanitized, user?.id);
-    applyAccentColors(sanitized);
+    const resolved = applyTheme(themeMode);
+    applyAccentColors(sanitized, resolved);
     if (supabaseActive && !isDemoUser) {
       saveUserAccentColors(sanitized);
     }
@@ -2888,6 +2909,8 @@ export default function App() {
           onUpdateChecklistConfig={handleUpdateChecklistConfig}
           accentColors={accentColors}
           onUpdateAccentColors={handleUpdateAccentColors}
+          isMonochromeTheme={isMonochromeTheme}
+          onToggleMonochromeTheme={handleToggleMonochromeTheme}
           showBottomDock={showBottomDock}
           onToggleBottomDock={handleToggleBottomDock}
         />

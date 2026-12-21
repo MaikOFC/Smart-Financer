@@ -28,9 +28,48 @@ export const ACCENT_COLOR_PRESETS: AccentColorPreset[] = [
 ];
 
 const STORAGE_KEY_PREFIX = "smartfinancer_accent_colors";
+const MONO_STORAGE_KEY_PREFIX = "smartfinancer_monochrome_theme";
 
 function getStorageKey(userId?: string): string {
   return userId ? `${STORAGE_KEY_PREFIX}_${userId}` : STORAGE_KEY_PREFIX;
+}
+
+function getMonoStorageKey(userId?: string): string {
+  return userId ? `${MONO_STORAGE_KEY_PREFIX}_${userId}` : MONO_STORAGE_KEY_PREFIX;
+}
+
+export function getStoredMonochromeTheme(userId?: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const userVal = userId ? localStorage.getItem(getMonoStorageKey(userId)) : null;
+    if (userVal !== null) return userVal === "true";
+    return localStorage.getItem(MONO_STORAGE_KEY_PREFIX) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function saveStoredMonochromeTheme(enabled: boolean, userId?: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const val = String(enabled);
+    localStorage.setItem(MONO_STORAGE_KEY_PREFIX, val);
+    if (userId) {
+      localStorage.setItem(getMonoStorageKey(userId), val);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function applyMonochromeTheme(enabled: boolean): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  if (enabled) {
+    root.classList.add("mono-theme");
+  } else {
+    root.classList.remove("mono-theme");
+  }
 }
 
 export function normalizeHexColor(value: unknown, fallback: string): string {
@@ -158,12 +197,12 @@ export function applyAccentColors(
   const theme: "dark" | "light" =
     explicitTheme || (root.classList.contains("light") ? "light" : "dark");
   const isLight = theme === "light";
-  const sanitized = sanitizeAccentColors(config);
+  const effective = sanitizeAccentColors(config);
 
   const entries: Array<["income" | "expenses" | "planning", string]> = [
-    ["income", sanitized.income],
-    ["expenses", sanitized.expenses],
-    ["planning", sanitized.planning],
+    ["income", effective.income],
+    ["expenses", effective.expenses],
+    ["planning", effective.planning],
   ];
 
   for (const [key, hex] of entries) {
