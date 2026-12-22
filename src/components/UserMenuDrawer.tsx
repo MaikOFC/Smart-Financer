@@ -100,7 +100,7 @@ export default function UserMenuDrawer({
   onUpdateChecklistConfig,
   accentColors = DEFAULT_ACCENT_COLORS,
   onUpdateAccentColors,
-  isMonochromeTheme = false,
+  isMonochromeTheme = true,
   onToggleMonochromeTheme,
   showBottomDock = true,
   onToggleBottomDock,

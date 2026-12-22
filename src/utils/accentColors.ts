@@ -39,13 +39,15 @@ function getMonoStorageKey(userId?: string): string {
 }
 
 export function getStoredMonochromeTheme(userId?: string): boolean {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined") return true;
   try {
     const userVal = userId ? localStorage.getItem(getMonoStorageKey(userId)) : null;
     if (userVal !== null) return userVal === "true";
-    return localStorage.getItem(MONO_STORAGE_KEY_PREFIX) === "true";
+    const globalVal = localStorage.getItem(MONO_STORAGE_KEY_PREFIX);
+    if (globalVal !== null) return globalVal === "true";
+    return true;
   } catch {
-    return false;
+    return true;
   }
 }
 

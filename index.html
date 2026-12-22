@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR" class="dark bg-slate-950">
+<html lang="pt-BR" class="dark mono-theme bg-slate-950">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -70,7 +70,8 @@
             root.classList.add('light');
             root.style.colorScheme = 'light';
           }
-          var isMono = localStorage.getItem('smartfinancer_monochrome_theme') === 'true';
+          var savedMono = localStorage.getItem('smartfinancer_monochrome_theme');
+          var isMono = savedMono === null ? true : savedMono === 'true';
           if (isMono) {
             root.classList.add('mono-theme');
           } else {

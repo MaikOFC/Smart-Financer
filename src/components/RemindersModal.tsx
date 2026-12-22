@@ -43,7 +43,6 @@ import {
 import {
   BrowserNotificationStatus,
   advanceReminderToNextOccurrence,
-  dispatchSystemReminderNotification,
   formatReminderDateTime,
   getDefaultReminderTimeStr,
   getLocalTodayDateStr,
@@ -52,7 +51,6 @@ import {
   getRepeatLabel,
   isReminderOverdue,
   isRunningInIframe,
-  playReminderChime,
   requestReminderNotificationPermission,
   sortReminders,
 } from "../utils/reminderUtils";
@@ -63,7 +61,6 @@ interface RemindersModalProps {
   reminders: Reminder[];
   onSaveReminders: (next: Reminder[]) => void;
   initialMode?: "list" | "create";
-  onTriggerTestAlert?: (testReminder: Reminder) => void;
 }
 
 const REPEAT_OPTIONS: { value: ReminderRepeat; label: string; short: string }[] = [
@@ -102,7 +99,6 @@ export default function RemindersModal({
   reminders,
   onSaveReminders,
   initialMode = "list",
-  onTriggerTestAlert,
 }: RemindersModalProps) {
   useModalBackHandler(isOpen, onClose, "reminders_modal");
 
@@ -379,66 +375,6 @@ export default function RemindersModal({
       });
       setTimeout(() => setTestNotice(null), 5000);
     }
-  };
-
-  const handleTestNotification = async () => {
-    let status = getNotificationPermissionStatus();
-    if (status === "default") {
-      status = await requestReminderNotificationPermission();
-      setNotifStatus(status);
-    }
-
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, "0");
-    const mm = String(now.getMinutes()).padStart(2, "0");
-
-    const testReminder: Reminder = {
-      id: "test-notification",
-      title: "Notificação de teste ativa",
-      description: "Seus lembretes de pagamento e cobrança aparecerão assim.",
-      type: "payment",
-      amount: 0,
-      date: getLocalTodayDateStr(now),
-      time: `${hh}:${mm}`,
-      repeat: "once",
-      enabled: true,
-      createdAt: now.toISOString(),
-    };
-
-    // Sempre dispara alerta visual na tela + aviso sonoro
-    playReminderChime();
-    onTriggerTestAlert?.(testReminder);
-
-    if (status !== "granted") {
-      setTestNotice({
-        text: "Alerta exibido na tela! Para pop-up externo do sistema, permita notificações no navegador.",
-        tone: "warning",
-      });
-      setTimeout(() => setTestNotice(null), 5000);
-      return;
-    }
-
-    const res = await dispatchSystemReminderNotification(testReminder);
-    if (res.delivered) {
-      const channelLabel = res.channel === "service-worker" ? "via PWA / Service Worker" : "via navegador";
-      setTestNotice({
-        text: inIframe
-          ? `Alerta exibido na tela e disparado (${channelLabel}). No preview incorporado, o navegador costuma ocultar o pop-up do sistema — abra em uma aba própria para vê-lo fora do app.`
-          : `Alerta exibido na tela e notificação do sistema disparada (${channelLabel}). Se não apareceu na barra, verifique "Não perturbe" e permissões do app/navegador no Windows ou Android.`,
-        tone: "success",
-      });
-    } else if (res.reason === "iframe-blocked") {
-      setTestNotice({
-        text: "Alerta exibido na tela! O pop-up externo foi bloqueado porque você está dentro da janela de preview. Abra o app em uma aba própria para receber fora da tela.",
-        tone: "warning",
-      });
-    } else {
-      setTestNotice({
-        text: `Alerta exibido na tela, mas o navegador/sistema bloqueou o pop-up externo.${res.detail ? ` (${res.detail})` : ""}`,
-        tone: "warning",
-      });
-    }
-    setTimeout(() => setTestNotice(null), 7000);
   };
 
   const openCreateForm = () => {
@@ -879,25 +815,15 @@ export default function RemindersModal({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        {notifStatus === "default" && (
-                          <button
-                            type="button"
-                            onClick={handleRequestNotifications}
-                            className="min-h-[40px] px-3.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold transition-colors cursor-pointer"
-                          >
-                            Ativar agora
-                          </button>
-                        )}
-
+                      {notifStatus === "default" && (
                         <button
                           type="button"
-                          onClick={handleTestNotification}
-                          className="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                          onClick={handleRequestNotifications}
+                          className="min-h-[40px] px-3.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold transition-colors cursor-pointer shrink-0"
                         >
-                          Testar alerta
+                          Ativar agora
                         </button>
-                      </div>
+                      )}
                     </div>
 
                     {inIframe && (

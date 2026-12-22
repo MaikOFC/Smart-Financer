@@ -2930,12 +2930,6 @@ export default function App() {
           reminders={reminders}
           onSaveReminders={handleSaveReminders}
           initialMode={remindersModalMode}
-          onTriggerTestAlert={(testRem) =>
-            setActiveReminderAlerts((prev) => [
-              testRem,
-              ...prev.filter((a) => a.id !== "test-notification"),
-            ])
-          }
         />
 
         {/* MODAL DE COBRANÇAS & CONFIRMAÇÃO DE RECEBIMENTO */}
